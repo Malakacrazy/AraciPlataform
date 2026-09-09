@@ -26,7 +26,14 @@ function assertTlsForRemoteDatabase(url: string | undefined): void {
     throw new Error(
       "DATABASE_URL aponta para um host remoto sem 'sslmode=' -- a conexão sairia sem TLS " +
         "(pg tem ssl:false por padrão, achado A11 da auditoria de 30 ago 2026). Adicione " +
-        "'?sslmode=require' (ou 'verify-full' com CA) à connection string do Supabase.",
+        // CORRIGIDO (02 set 2026, achado rodando de verdade contra o
+        // Render): 'require' e 'verify-full' caem na MESMA validação
+        // completa de certificado nesta versão de pg-connection-string
+        // (sem uselibpqcompat=true) -- e o certificado do pooler
+        // Supavisor do Supabase falha essa validação. 'no-verify' é o
+        // único valor que de fato desliga a verificação (ainda com TLS
+        // ligado, só sem checar a cadeia).
+        "'?sslmode=no-verify' à connection string do Supabase.",
     );
   }
 }

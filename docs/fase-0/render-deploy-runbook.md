@@ -6,6 +6,13 @@ duas imagens — o que corrigiu 5 bloqueadores que só apareceram
 construindo (ver "Correção — deriva de configuração..." e o commit
 `964637d` no `roadmap-atualizado.md`).
 
+**Atualizado (02 set 2026) depois do primeiro Apply de verdade contra
+uma conta Render real** — 8 achados que só aparecem em produção (não em
+build, smoke suite nem no e2e local contra Postgres genérico), ver
+"Correção — primeiro deploy real no Render" em `roadmap-atualizado.md`
+pro relato completo de cada um. Este runbook já reflete a config final
+corrigida.
+
 **Quem executa: você.** Isto cria infraestrutura paga e publica um
 serviço na internet — nenhuma dessas ações é automatizável daqui sem as
 credenciais da sua conta, e nenhuma deveria ser.
@@ -26,7 +33,8 @@ credenciais da sua conta, e nenhuma deveria ser.
 | `RESEND_API_KEY` | Painel Resend |
 | `LOGTO_ENDPOINT` / `APP_ID` / `APP_SECRET` | Console Logto → seu app |
 | `NEXT_PUBLIC_SUPABASE_URL` / `ANON_KEY` / `SUPABASE_JWT_SECRET` | Supabase → Settings → API |
-| `DATABASE_URL` (connection string do POOLER, porta 6543, `?sslmode=require`) | Supabase → Settings → Database → Connection string |
+| `DATABASE_URL` (connection string do POOLER em modo TRANSACTION, porta 6543, `?sslmode=no-verify`) | Supabase → Settings → Database → Connection string |
+| `DIRECT_URL` (MESMO host do pooler, modo SESSION, porta 5432, `?sslmode=no-verify`) | Mesma tela — troque só a porta/modo, host idêntico |
 | DSN do Sentry (opcional) | sentry.io → Client Keys |
 
 > **Banco**: decisão consciente de custo — o `render.yaml` **não**
@@ -51,15 +59,43 @@ credenciais da sua conta, e nenhuma deveria ser.
 >    com MAIOR chance de simplesmente não conectar (`ETIMEDOUT`).
 >    Use o **pooler** (`aws-0-<região>.pooler.supabase.com:6543`) como
 >    conexão primária.
-> 3. **Sempre com `?sslmode=require` no final** -- `pg` (o driver por
->    trás do adapter) tem `ssl: false` por padrão, e a string que o
->    painel do Supabase entrega não traz `sslmode` nenhum. Sem isso, o
->    tráfego entre Render e Supabase (senha do banco, e depois cada
->    linha de Client/Invoice/GoogleCredential) vai sem criptografia,
->    sem nenhum sinal de erro -- a aplicação funciona igual.
+> 3. **Sempre com `?sslmode=` no final** -- `pg` (o driver por trás do
+>    adapter) tem `ssl: false` por padrão, e a string que o painel do
+>    Supabase entrega não traz `sslmode` nenhum. Sem isso, o tráfego
+>    entre Render e Supabase (senha do banco, e depois cada linha de
+>    Client/Invoice/GoogleCredential) vai sem criptografia, sem nenhum
+>    sinal de erro -- a aplicação funciona igual.
 >    `packages/db/src/index.ts` agora FALHA NO BOOT se `DATABASE_URL`
 >    for um host remoto sem `sslmode=`, então esquecer isso aqui já não
 >    passa despercebido.
+>
+> **Correção (02 set 2026, achado rodando contra o Render de verdade)**
+> -- o valor certo é **`sslmode=no-verify`, não `sslmode=require`**
+> (versão anterior desta seção, e ainda o senso comum de libpq).
+> Sem `uselibpqcompat=true` na connection string, a versão atual de
+> `pg-connection-string` trata `sslmode=require` como equivalente a
+> `verify-full` (valida a cadeia de certificado inteira) -- e o
+> certificado do pooler Supavisor falha essa validação (`self-signed
+> certificate in certificate chain`). Só `no-verify` de fato seta
+> `rejectUnauthorized: false` nesta versão. Sintoma se errar isto: boot
+> funciona normal (a checagem acima só olha se `sslmode=` existe, não o
+> valor), mas TODA query do app em produção falha, incluindo `/health`
+> -- 503 permanente, sem log nenhum a não ser que o handler logue o erro
+> explicitamente (ver `apps/api/src/app.controller.ts`).
+>
+> **Segunda variável agora obrigatória: `DIRECT_URL`.** `prisma migrate
+> deploy` (o `preDeployCommand` do passo 1 abaixo) trava
+> INDEFINIDAMENTE contra o pooler em modo transaction (a mesma
+> `DATABASE_URL` acima) -- esse modo não suporta os prepared
+> statements/locks de sessão que o motor de migração do Prisma precisa,
+> e como o driver não tem timeout de conexão por padrão, trava em vez
+> de errar (só descoberto porque o pre-deploy nunca terminava, sem
+> nenhuma mensagem de erro, até o timeout de 30min do próprio Render).
+> `DIRECT_URL` é o MESMO host do pooler, só que em modo SESSION (porta
+> 5432 em vez de 6543) -- ainda resolve em IPv4 diferente do endpoint
+> direto do Supabase, e suporta sessão completa. Prisma 7 usa essa
+> variável só no `prisma.config.ts` (CLI de migração), nunca no app
+> rodando -- ver `packages/db/prisma.config.ts`.
 
 ---
 
@@ -97,7 +133,8 @@ primeira vez:
 
 ## 2. Segredos que você digita (`sync: false`)
 
-**`araci-api`** — `DATABASE_URL` (Supabase, connection string do pooler + `?sslmode=require`),
+**`araci-api`** — `DATABASE_URL` (Supabase, pooler modo transaction + `?sslmode=no-verify`),
+`DIRECT_URL` (mesmo host, pooler modo session + `?sslmode=no-verify` — ver seção 0),
 `ALLOWED_EMAILS`, `GOOGLE_CLIENT_ID`,
 `GOOGLE_CLIENT_SECRET`, `NFSE_CERTIFICATE_PASSWORD`,
 `NFSE_CERTIFICATE_CPFCNPJ`, `ASAAS_API_KEY`,
@@ -145,17 +182,61 @@ presentes.)
 
 ---
 
+## 3.5. Campos do Blueprint que pareciam certos e não eram
+
+Achados só depois do primeiro `Apply` real (a versão anterior deste
+runbook nunca tinha sido validada contra uma conta Render de verdade —
+ver "Correção — primeiro deploy real no Render" em
+`roadmap-atualizado.md`). O `render.yaml` atual já está corrigido; isto
+é só pra quem for reconstruir o blueprint do zero ou copiar o padrão
+pra outro projeto.
+
+- **`secretFiles` não existe no Blueprint spec.** Secret Files são
+  dashboard-only, sempre — não tem como declarar o conteúdo em
+  `render.yaml`. Suba o `.pfx` manualmente no passo 4.2 abaixo, depois
+  do serviço já existir.
+- **`healthCheckPath` não existe pra `type: pserv`.** Só serviços
+  públicos (`type: web`) aceitam esse campo.
+- **`API_URL`, `WEB_URL` e `NEXTAUTH_URL` são valores fixos no
+  `render.yaml`, não `fromService`.** `fromService: property: hostport`
+  nunca acompanhou o `PORT` real declarado no serviço referenciado
+  (ficou preso num valor default mesmo depois do `PORT` mudar), e
+  `fromService: property: host` autorreferenciando o próprio serviço
+  parou de devolver um host público depois de configurar domínio
+  próprio e desabilitar o subdomínio `.onrender.com` (passou a devolver
+  o hostname interno/privado). **Se um dia trocar de domínio, edite
+  esses três valores em `render.yaml` à mão** — não há mais nada
+  automático aqui.
+- **`PORT` é `10000` nos dois serviços, de propósito** — bate com o que
+  o Render assume por padrão pra endereçamento tanto de web service
+  quanto de serviço privado; declarado explicitamente em vez de deixado
+  implícito, senão o item acima (`API_URL` fixo) fica errado.
+
+---
+
 ## 4. Depois do primeiro deploy verde
 
 1. **Migrações** rodam sozinhas: `preDeployCommand:
    npm run db:migrate:deploy`. Confira no log do `araci-api`.
 2. **Certificado**: `araci-api` → **Secret Files** → suba o
    `StudioAraci.pfx` em `/etc/secrets/StudioAraci.pfx` (caminho já
-   apontado por `NFSE_CERTIFICATE_PATH`).
-3. **Domínio**: aponte `plataforma.studioaraci.com.br` pro `araci-web`.
+   apontado por `NFSE_CERTIFICATE_PATH`; ver 3.5 — não dá pra declarar
+   isto em `render.yaml`, é sempre manual aqui).
+3. **Domínio**: aponte `plataforma.studioaraci.com.br` pro `araci-web`,
+   e só DEPOIS de confirmar que ele resolve e o SSL foi emitido,
+   desabilite o subdomínio `.onrender.com` se for usar só o domínio
+   próprio. **Edite `render.yaml`**: `WEB_URL` e `NEXTAUTH_URL` (araci-api
+   e araci-web respectivamente) precisam apontar pro domínio público que
+   estiver ativo de verdade — não são mais `fromService` (ver 3.5), não
+   atualizam sozinhos se você trocar de domínio depois.
 4. **Google OAuth** → adicione a URI de redirect de produção:
    `https://<seu-dominio>/api/auth/callback/google` **e**
-   `https://<seu-dominio>/api/google/callback`.
+   `https://<seu-dominio>/api/google/callback`. **O esquema tem que
+   bater exatamente** — `http://` em vez de `https://` (erro de
+   digitação fácil de não notar, já que o resto da URL fica idêntico) dá
+   `Erro 400: redirect_uri_mismatch` sem pista nenhuma de qual parte
+   está errada. Se acontecer, confira a URI cadastrada caractere por
+   caractere antes de suspeitar do código.
 5. **Logto** → adicione o redirect URI:
    `https://<seu-dominio>/api/quadro/callback`.
 6. **Supabase** → é o MESMO projeto já usado em desenvolvimento (mesma
@@ -192,8 +273,13 @@ presentes.)
 
 ## 5. Verificação
 
-- [ ] `https://<dominio>/api/health` → `ok` (o web alcança o api)
-- [ ] Login Google entra e o dashboard carrega
+- [ ] `https://<dominio>/api/health` → `ok` (o web alcança o api de
+      verdade, não só o próprio web — se voltar 503, veja o log do
+      `araci-api` procurando `SELECT 1 falhou`, quase sempre é o
+      `sslmode` errado em `DATABASE_URL`, ver seção 0)
+- [ ] Login Google mostra o **seletor de conta** (não entra direto com
+      a conta que já estiver logada no navegador), deixa escolher a
+      conta certa, e o dashboard carrega depois
 - [ ] **Google Drive — conectar credencial de admin**: logue com um
       usuário `role: admin` (não vale um membro comum), `/team` →
       "Sincronização Google" → **Conectar**, aceite os 3 escopos
@@ -233,16 +319,22 @@ verdade**. Resultado:
 - **Rota pública de apresentação com token inválido → 404**, não 500.
 
 Ou seja: se algo falhar no Render, o suspeito **não** é o build das
-imagens, a migração nem a comunicação entre os serviços — tudo isso já
-rodou. Olhe primeiro pro passo 3 (build args) e pro passo 4 (o que não
-viaja com o repositório: URIs de redirect, URLs de webhook).
+imagens em si, nem a lógica de migração ou de autenticação — tudo isso
+já rodou contra um Postgres genérico. Olhe primeiro pro passo 3 (build
+args), pro passo 3.5 (campos do Blueprint) e pro passo 4 (o que não
+viaja com o repositório: URIs de redirect, URLs de webhook) — **e pra
+connection string específica do Supabase**, ver próxima nota.
 
-**Ressalva honesta**: o Postgres usado nesse teste local foi um
-`postgres:16-alpine` genérico em Docker, não o Supabase de verdade —
-prova que a imagem/migração/app funcionam contra Postgres padrão, não
-que a connection string específica do Supabase (pooler, `sslmode=require`)
-já foi testada de ponta a ponta. Primeira coisa a conferir se
-`araci-api` não subir: o log dele ao tentar conectar.
+**Resolvido (02 set 2026)**: esta ressalva dizia que o Postgres testado
+localmente era um `postgres:16-alpine` genérico, não o Supabase de
+verdade, e que a connection string específica (pooler, `sslmode`)
+ainda não tinha sido validada de ponta a ponta. Foi — e era exatamente
+aí que os problemas reais estavam: `sslmode=require` (não `no-verify`)
+falha toda query em runtime, e o pooler em modo transaction trava a
+migração indefinidamente (precisa de `DIRECT_URL` em modo session). Ver
+seção 0 e 3.5 acima. Se `araci-api` não subir hoje, o log dele ao
+tentar conectar continua sendo a primeira coisa a olhar — só que agora
+já sabemos que os dois modos de falha mais prováveis são esses dois.
 
 ---
 
@@ -291,12 +383,17 @@ já foi testada de ponta a ponta. Primeira coisa a conferir se
   disco do Render é efêmero (some no redeploy) e o Drive já tem o
   pipeline de pastas por projeto. O disco continua declarado por decisão
   do usuário ("posso usar depois"), não por essa feature.
-- **Nada aqui foi executado contra o Render de verdade** — as duas
-  imagens constroem localmente e estão sem segredos dentro, mas o
-  blueprint em si (nomes de campo, `fromService`, `secretFiles`, e a
-  ausência do bloco `databases:` que nunca foi testada) só é validado de
-  fato no primeiro `Apply`.
-- **Conexão com o Supabase Postgres em si não foi testada.** O e2e local
-  usou um `postgres:16-alpine` genérico, não o Supabase real (que exige
-  SSL e tem dois modos de connection string, direto vs pooler) — ver
-  ressalva na seção anterior.
+- **Resolvido (02 set 2026) — blueprint e conexão Supabase testados
+  contra o Render de verdade.** As duas ressalvas que ficavam aqui
+  ("nada testado contra o Render real", "conexão Supabase não testada")
+  foram fechadas no primeiro `Apply` de verdade — 8 achados que só
+  aparecem em produção, todos corrigidos: `secretFiles` não é campo
+  válido do Blueprint, `healthCheckPath` não existe pra `pserv`,
+  `sslmode=require` não basta (precisa `no-verify`), migração precisa
+  de `DIRECT_URL` separada, `HOSTNAME=0.0.0.0` explícito no Dockerfile,
+  `fromService/hostport` e `fromService/host` não acompanham
+  `PORT`/domínio próprio (agora fixos), `prompt: select_account` no
+  Google OAuth. Ver seção 3.5 acima e "Correção — primeiro deploy real
+  no Render" em `roadmap-atualizado.md` pro relato completo de cada um.
+  O bloco `databases:` continua ausente por decisão de custo (ver seção
+  0), não por falta de teste.

@@ -3904,6 +3904,123 @@ completude:**
   daqui pra frente) -- não fiz a mudança permanente porque é uma decisão
   de ambiente do usuário, não do código.
 
+## Correção — primeiro deploy real no Render (8 achados que só apareciam em produção)
+
+O runbook (`docs/fase-0/render-deploy-runbook.md`) tinha duas ressalvas
+honestas registradas desde que foi escrito: "nada aqui foi executado
+contra o Render de verdade" e "conexão com o Supabase Postgres em si
+não foi testada". Esta rodada fechou as duas — o usuário aplicou o
+blueprint numa conta real e o `araci-api`/`araci-web` passaram por
+várias rodadas de deploy até ficarem estáveis. Nenhum dos 8 problemas
+abaixo apareceu em build, smoke suite ou no e2e local contra
+`postgres:16-alpine` genérico — todos exigiam o Render de verdade
+(secret files, private networking, port scanning) ou o Supabase de
+verdade (Supavisor, TLS) pra se manifestar. Corrigidos em
+`render.yaml`, `apps/web/Dockerfile`, `packages/db/prisma.config.ts`,
+`apps/api/src/app.controller.ts` e `apps/web/src/lib/auth.ts`.
+
+1. **`secretFiles` não existe no Blueprint spec.** Campo inventado a
+   partir da documentação pública (o runbook já avisava que o blueprint
+   nunca tinha sido validado) — Secret Files são dashboard-only no
+   Render, sem equivalente declarável em `render.yaml`. Erro real ao
+   aplicar: `field secretFiles not found in type FileService`. Removido;
+   o `.pfx` continua subindo manualmente pelo painel (passo 2 do
+   runbook), só que sem a declaração falsa no YAML.
+2. **`healthCheckPath` não existe pra `type: pserv`.** Erro real:
+   `pserv service type cannot have a health check path`. `GET /health`
+   continua existindo no código pra chamada manual, só não é algo que o
+   Render possa checar sozinho num serviço privado.
+3. **`prisma migrate deploy` trava indefinidamente contra o pooler do
+   Supabase em modo transaction (porta 6543)** — esse modo não suporta
+   os prepared statements/locks de sessão que o motor de migração do
+   Prisma precisa (`github.com/prisma/prisma/issues/22779|prisma/prisma#22779`),
+   e trava em vez de errar (o driver não tem timeout de conexão por
+   padrão). **`DATABASE_URL` (transaction, 6543) não é mais suficiente
+   sozinha** — precisa de uma segunda variável, `DIRECT_URL` (mesmo
+   host do pooler, modo SESSION, porta 5432, ainda resolve em IPv4 ao
+   contrário do endpoint direto do Supabase). Prisma 7 removeu
+   `directUrl` do `schema.prisma` a favor de um único
+   `datasource.url` em `prisma.config.ts`, que é o que o CLI de
+   migração usa — `packages/db/prisma.config.ts` agora lê
+   `DIRECT_URL` com fallback pra `DATABASE_URL` (dev local, sem pooler,
+   segue igual). **Isto invalida o passo 0/2 do runbook** — ele só
+   listava `DATABASE_URL`.
+4. **`?sslmode=require` não desliga a verificação de certificado no
+   driver `pg` atual.** O runbook (linha 54 da versão anterior) dizia
+   que `sslmode=require` bastava — errado pra este driver: sem
+   `uselibpqcompat=true`, `pg-connection-string` trata `require` como
+   `verify-full` (validação completa de cadeia), e o certificado do
+   Supavisor falha essa validação (`self-signed certificate in
+   certificate chain`). **O valor certo é `sslmode=no-verify`**, que é
+   o único que de fato seta `rejectUnauthorized: false` nesta versão.
+   Migração/CLI não sofria disso (motor nativo do Prisma trata
+   `sslmode` diferente); só as queries do app rodando via
+   `@prisma/adapter-pg` quebravam — `/health` (`SELECT 1`) voltava 503
+   permanentemente, o que por sua vez travava o healthcheck do
+   `araci-web` (item 6 abaixo) sem nenhuma relação óbvia entre as duas
+   coisas até logar o erro real.
+5. **`apps/web/.next/standalone/apps/web/server.js` faz
+   `process.env.HOSTNAME || '0.0.0.0'`.** Todo container recebe
+   `HOSTNAME` automaticamente igual ao hostname do próprio container
+   (visível nos logs do Render, ex. `srv-xxx-hibernate-yyy-zzz`) — sem
+   `ENV HOSTNAME="0.0.0.0"` explícito no Dockerfile, o server bindava
+   só nesse endereço específico, não em todas as interfaces. O processo
+   subia e logava "Ready" em segundos, mas o port scanner externo do
+   Render nunca alcançava o socket — três deploys seguidos travaram
+   ~15-20min até o timeout do healthcheck, apesar do app estar de pé o
+   tempo todo (CPU/memória estáveis nas métricas, não era hang nem
+   crash-loop). Gotcha documentado no próprio exemplo oficial de Docker
+   do Next.js.
+6. **`fromService: property: hostport` nunca acompanhou o `PORT` real
+   do `araci-api`.** Mesmo depois de setar `PORT: 10000` explicitamente
+   (pra bater com o que o Render assume por padrão pra endereçamento
+   interno de serviço privado), `API_URL` do `araci-web` continuou
+   resolvendo pra `araci-api:3001` — confirmado com um deploy do
+   `araci-web` disparado bem depois do `araci-api` já estar live e
+   estável. `API_URL` agora é um valor fixo
+   (`http://araci-api:10000`) em vez de `fromService`.
+7. **`fromService: property: host` autorreferenciando o próprio
+   `araci-web` parou de devolver um host público depois de configurar
+   domínio próprio.** Antes de `plataforma.studioaraci.com.br` existir,
+   essa propriedade devolvia `araci-web.onrender.com` (achado A12,
+   30 ago 2026, ainda documentado no runbook) — depois de configurar o
+   domínio próprio e desabilitar o subdomínio `.onrender.com`, passou a
+   devolver o hostname INTERNO/privado (`araci-web`, sem sufixo
+   nenhum). Sintoma: o botão "Entrar com Google" levava o navegador do
+   usuário pra `https://araci-web/api/auth/signin/google` — nome que
+   nenhum DNS público resolve. Afeta os dois consumidores de
+   `WEB_URL`/`NEXTAUTH_URL`: login e os magic links de
+   client-portal/collaborator-portal/notifications também sairiam
+   quebrados do mesmo jeito pra qualquer cliente/colaborador real.
+   Ambos agora são valores fixos
+   (`https://plataforma.studioaraci.com.br`). **Isto significa que
+   trocar de domínio no futuro exige editar `render.yaml` à mão** (três
+   valores: `WEB_URL`, `NEXTAUTH_URL`, `API_URL` continua fixo do jeito
+   que já era) — não é mais automático como o comentário antigo do
+   achado A12 prometia.
+8. **Login OAuth: dois achados no Google Cloud Console, não no
+   código.** (a) Sem `prompt: "select_account"` nos `authorization.params`
+   do `GoogleProvider`, o Google pula a tela de escolha de conta sempre
+   que o navegador já tem QUALQUER sessão Google ativa — logava direto
+   com a conta pessoal de quem testava, sem chance de trocar; corrigido
+   em `apps/web/src/lib/auth.ts`. (b) `redirect_uri_mismatch` mesmo com
+   a URI aparentemente certa cadastrada — o Google exige o esquema
+   idêntico, e a URI registrada no Console estava com `http://` em vez
+   de `https://` (erro de digitação numa etapa manual do runbook,
+   passo 4, não um bug replicável em código). Confirmado rastreando a
+   requisição OAuth real que o servidor envia (não só a config) e
+   reproduzindo o erro ao vivo no navegador antes de achar a causa.
+
+Verificado: os dois serviços chegaram a `live` no Render, `/api/health`
+do `araci-web` → `200 {"status":"ok"}` alcançando o `araci-api` de
+verdade (não mais o Postgres genérico do e2e local), e o login Google
+completo funcionando (seletor de conta aparece, `redirect_uri` aceito).
+As duas ressalvas do runbook citadas no início desta seção estão
+resolvidas — o runbook e a seção de segredos do topo do `render.yaml`
+ainda precisam de uma passada pra registrar `DIRECT_URL`,
+`sslmode=no-verify` e os valores agora fixos de `WEB_URL`/
+`NEXTAUTH_URL`/`API_URL`/`PORT` (achados 3, 4, 6 e 7 acima).
+
 ## Fase 5 — Beta & go-live
 
 Sem mudança de escopo. Vale só registrar que "migração de dados
