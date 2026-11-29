@@ -115,6 +115,13 @@ jobs:
       # Stub GraphQL que smoke-test/fireflies.ts sobe nesta porta -- a
       # suíte nunca fala com o Fireflies de verdade.
       FIREFLIES_API_URL: http://localhost:3999/graphql
+      # Stub de "loja + Supabase Storage" que smoke-test/product-image.ts
+      # sobe nesta porta. A flag libera buscar imagem em localhost (o
+      # stub) -- em produção ela fica desligada (proteção SSRF).
+      STORAGE_SUPABASE_URL: http://localhost:3998
+      STORAGE_SUPABASE_SERVICE_KEY: ci-storage-service-key
+      STORAGE_BUCKET: produtos
+      IMAGE_MIRROR_ALLOW_PRIVATE_HOSTS: "true"
     steps:
       - uses: actions/checkout@v4
 

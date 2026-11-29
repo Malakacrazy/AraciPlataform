@@ -30,6 +30,28 @@ function formatUnitPrice(unitPrice: unknown): string | null {
   return Number(unitPrice).toFixed(2);
 }
 
+// Onda 1: o cliente vê a cópia própria da imagem quando ela é da origem
+// atual (ver ProductImageMirrorService); senão, o hotlink da loja. Os
+// campos internos da cópia nunca saem daqui.
+const publicProductSelect = {
+  id: true,
+  name: true,
+  imageUrl: true,
+  imageStoredUrl: true,
+  imageStoredFrom: true,
+} as const;
+
+function toPublicProduct(p: {
+  id: string;
+  name: string;
+  imageUrl: string | null;
+  imageStoredUrl: string | null;
+  imageStoredFrom: string | null;
+}) {
+  const imageUrl = p.imageStoredUrl && p.imageStoredFrom === p.imageUrl ? p.imageStoredUrl : p.imageUrl;
+  return { id: p.id, name: p.name, imageUrl };
+}
+
 // Sem accountId em lugar nenhum aqui de propósito — quem chama este
 // serviço não tem sessão, não é um User. A única autorização é "conhece
 // o token", resolvido para um projectId uma vez em getLinkOrThrow() e
@@ -87,7 +109,7 @@ export class PublicPresentationService {
                 // preço já com markup é o suficiente pro cliente cotar o
                 // mesmo item na fonte (desintermediação), exatamente o
                 // que C-03 existia pra evitar.
-                product: { select: { id: true, name: true, imageUrl: true } },
+                product: { select: publicProductSelect },
               },
             },
           },
@@ -127,7 +149,7 @@ export class PublicPresentationService {
           unitPrice: formatUnitPrice(spec.unitPrice),
           clientApproved: spec.clientApproved,
           clientComment: spec.clientComment,
-          product: spec.product,
+          product: toPublicProduct(spec.product),
         })),
       })),
       moodboards: project.moodboards,
@@ -244,7 +266,7 @@ export class PublicPresentationService {
         clientApproved: true,
         clientComment: true,
         // Achado A53 -- mesmo motivo do select em getPresentation acima.
-        product: { select: { id: true, name: true, imageUrl: true } },
+        product: { select: publicProductSelect },
       },
     });
 
@@ -267,7 +289,7 @@ export class PublicPresentationService {
       unitPrice: formatUnitPrice(updated.unitPrice),
       clientApproved: updated.clientApproved,
       clientComment: updated.clientComment,
-      product: updated.product,
+      product: toPublicProduct(updated.product),
     };
   }
 }

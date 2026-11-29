@@ -9,7 +9,8 @@
 // Só parâmetros de RASTREAMENTO saem. Parâmetros que podem escolher o
 // produto (?sku=, ?variant=, ?cor=) ficam: tratar duas cores como "o
 // mesmo produto" sobrescreveria o preço de uma com o da outra.
-const TRACKING_PARAM = /^(utm_[a-z_]+|gclid|gbraid|wbraid|fbclid|msclkid|ttclid|yclid|mc_cid|mc_eid|_ga|_gl|ref|srsltid)$/i;
+const TRACKING_PARAM =
+  /^(utm_[a-z_]+|gclid|gbraid|wbraid|fbclid|msclkid|ttclid|yclid|mc_cid|mc_eid|_ga|_gl|ref|srsltid)$/i;
 
 export function normalizeSourceUrl(raw: string): string {
   let url: URL;
@@ -28,6 +29,7 @@ export function normalizeSourceUrl(raw: string): string {
   let out = url.toString();
   // "https://loja.com/produto/" e ".../produto" -- mesma página na
   // prática; a barra final só sai quando não há query.
-  if (!url.search && out.endsWith('/') && url.pathname !== '/') out = out.slice(0, -1);
+  if (!url.search && out.endsWith('/') && url.pathname !== '/')
+    out = out.slice(0, -1);
   return out;
 }

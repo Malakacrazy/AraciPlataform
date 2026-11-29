@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { PrismaService } from '../prisma/prisma.service';
 import { ApiError, NotFoundError } from '../common/api-error';
 import { normalizeSourceUrl } from './source-url';
+import { ProductImageMirrorService } from './product-image-mirror.service';
 
 export const productInputSchema = z.object({
   name: z.string().min(1),
@@ -31,7 +32,17 @@ const productListInclude = {
 
 @Injectable()
 export class ProductsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly imageMirror: ProductImageMirrorService,
+  ) {}
+
+  // Cópia da imagem em segundo plano -- quem envia pelo Captura não
+  // espera o download. mirrorProduct nunca lança (grava o erro no
+  // Product), o catch é só cinto de segurança.
+  private mirrorInBackground(productId: string) {
+    void this.imageMirror.mirrorProduct(productId).catch(() => undefined);
+  }
 
   listProducts(accountId: string) {
     return this.prisma.db.product.findMany({
@@ -107,6 +118,12 @@ export class ProductsService {
   // pelo findFirst e criavam dois Products. Não é @@unique porque um
   // catálogo de produção pode já ter duplicatas, e a migration falharia.
   async createProduct(accountId: string, input: ProductInput) {
+    const product = await this.upsertProduct(accountId, input);
+    this.mirrorInBackground(product.id);
+    return product;
+  }
+
+  private async upsertProduct(accountId: string, input: ProductInput) {
     if (input.variantOfId) {
       if (!input.variantLabel) {
         throw new ApiError(
@@ -138,7 +155,11 @@ export class ProductsService {
         orderBy: { createdAt: 'asc' },
       });
       if (existing) {
-        const updated = await tx.product.update({ where: { id: existing.id }, data, include: productListInclude });
+        const updated = await tx.product.update({
+          where: { id: existing.id },
+          data: { ...data, ...resetMirrorIfImageChanged(existing.imageUrl, input.imageUrl) },
+          include: productListInclude,
+        });
         await recordPriceIfChanged(tx, existing.id, existing.price, input.price, 'captura');
         return updated;
       }
@@ -157,12 +178,17 @@ export class ProductsService {
     if (input.variantOfId) {
       await this.validateVariantOf(accountId, id, input.variantOfId);
     }
-    const data = input.sourceUrl ? { ...input, sourceUrl: normalizeSourceUrl(input.sourceUrl) } : input;
-    return this.prisma.db.$transaction(async (tx) => {
-      const updated = await tx.product.update({ where: { id }, data, include: productListInclude });
+    const data = {
+      ...(input.sourceUrl ? { ...input, sourceUrl: normalizeSourceUrl(input.sourceUrl) } : input),
+      ...resetMirrorIfImageChanged(current.imageUrl, input.imageUrl),
+    };
+    const updated = await this.prisma.db.$transaction(async (tx) => {
+      const result = await tx.product.update({ where: { id }, data, include: productListInclude });
       await recordPriceIfChanged(tx, id, current.price, input.price, 'manual');
-      return updated;
+      return result;
     });
+    this.mirrorInBackground(id);
+    return updated;
   }
 
   async deleteProduct(accountId: string, id: string) {
@@ -187,6 +213,14 @@ export class ProductsService {
     }
     await this.prisma.db.productImage.delete({ where: { id } });
   }
+}
+
+// Origem da imagem trocou: o erro/tentativa da origem antiga não pode
+// segurar a nova por 24h (ver RETRY_AFTER_MS no mirror). A cópia antiga
+// (imageStoredUrl) fica, mas a tela só a usa quando imageStoredFrom ===
+// imageUrl, então ela some da tela até a nova cópia ficar pronta.
+function resetMirrorIfImageChanged(previous: string | null, next: string | undefined) {
+  return next !== undefined && next !== previous ? { imageMirrorError: null, imageMirrorTriedAt: null } : {};
 }
 
 type PriceTx = Pick<PrismaService['db'], 'productPriceHistory'>;

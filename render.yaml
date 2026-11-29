@@ -183,6 +183,17 @@ services:
         sync: false
       - key: SENTRY_DSN
         sync: false
+      # Onda 1 -- cópia própria das imagens de produto (Supabase Storage,
+      # ver apps/api/src/storage/object-storage.ts). Opcional: sem as
+      # três, a cópia não acontece e a tela usa o hotlink da loja. A
+      # chave de serviço ignora RLS -- use um projeto Supabase SEPARADO do
+      # que hospeda o banco (ou o do Realtime), nunca o do banco.
+      - key: STORAGE_SUPABASE_URL
+        sync: false
+      - key: STORAGE_SUPABASE_SERVICE_KEY
+        sync: false
+      - key: STORAGE_BUCKET
+        value: produtos
     # O .pfx nunca deve ser commitado (ver .gitignore, *.pfx/*.p12).
     # CORRIGIDO: `secretFiles` NÃO existe no Blueprint spec do Render
     # (achado rodando de verdade -- "field secretFiles not found in type
