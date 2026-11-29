@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ErpModule } from '../erp/erp.module';
 import { ProductsController, ProductImagesController } from './products.controller';
 import { ProductsService } from './products.service';
+import { ProductImageMirrorService } from './product-image-mirror.service';
 import { ProjectAreasController, AreasController } from './areas.controller';
 import { AreasService } from './areas.service';
 import {
@@ -29,6 +30,7 @@ import { WhiteboardGuestsService } from './whiteboard-guests.service';
   ],
   providers: [
     ProductsService,
+    ProductImageMirrorService,
     AreasService,
     SpecificationsService,
     MoodboardsService,

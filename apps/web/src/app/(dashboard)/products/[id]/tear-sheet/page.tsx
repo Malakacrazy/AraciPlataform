@@ -60,10 +60,15 @@ export default async function TearSheetPage({ params }: { params: Promise<{ id: 
         {product.imageUrl && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={product.imageUrl}
+            src={product.imageStoredUrl && product.imageStoredFrom === product.imageUrl ? product.imageStoredUrl : product.imageUrl}
             alt={product.name}
             className="max-h-96 w-full rounded-md border border-zinc-200 object-contain dark:border-zinc-800"
           />
+        )}
+        {product.imageUrl && product.imageMirrorError && product.imageStoredFrom !== product.imageUrl && (
+          <p className="text-xs text-amber-700 print:hidden dark:text-amber-400">
+            Imagem ainda vem do site da loja (cópia falhou: {product.imageMirrorError}). Nova tentativa automática em até 24h.
+          </p>
         )}
 
         {product.images && product.images.length > 0 && (

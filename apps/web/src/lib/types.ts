@@ -350,6 +350,12 @@ export interface Product {
   finish?: string | null;
   leadTimeDays?: number | null;
   imageUrl?: string | null;
+  // Cópia própria da imagem (Onda 1) -- só vale quando imageStoredFrom ===
+  // imageUrl (a origem pode ter mudado e a cópia nova ainda não ficou
+  // pronta). Ver a ficha técnica e ProductImageMirrorService na API.
+  imageStoredUrl?: string | null;
+  imageStoredFrom?: string | null;
+  imageMirrorError?: string | null;
   sourceUrl?: string | null;
   isGeneric: boolean;
   category?: string | null;

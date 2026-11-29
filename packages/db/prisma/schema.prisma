@@ -909,6 +909,16 @@ model Product {
   sku  String?
   unit String?
 
+  // Cópia própria de imageUrl no storage (ver
+  // apps/api/src/ffe/product-image-mirror.service.ts). imageUrl continua
+  // sendo a origem (o que o Captura mandou); a tela mostra
+  // imageStoredUrl ?? imageUrl. imageStoredFrom = de qual imageUrl a
+  // cópia foi feita -- se a origem mudar, a cópia é refeita.
+  imageStoredUrl     String?
+  imageStoredFrom    String?
+  imageMirrorError   String?
+  imageMirrorTriedAt DateTime?
+
   // Variante = outro Product apontando pro produto "pai" via variantOfId
   // (ex.: mesmo sofá, acabamentos diferentes) -- não um model separado,
   // pra não duplicar a lógica de especificação/moodboard/Captura que já

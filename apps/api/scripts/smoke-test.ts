@@ -19,6 +19,7 @@ import { runProposalVersioningAndLifecycleChecks } from "./smoke-test/proposal-v
 import { runTasksAndProjectResourcesChecks } from "./smoke-test/tasks-and-project-resources";
 import { runCapturaChecks } from "./smoke-test/captura";
 import { runFirefliesChecks } from "./smoke-test/fireflies";
+import { runProductImageChecks } from "./smoke-test/product-image";
 
 // Exercises the real CRM/ERP/FF&E API over HTTP against a running NestJS
 // instance + local Postgres — see docs/fase-0/ and the root README for
@@ -347,6 +348,9 @@ async function main() {
   // --- Captura: upsert por URL normalizada, histórico de preço, envio
   // concorrente (Onda 1). ------------------------------------------
   await runCapturaChecks({ api, report });
+
+  // --- Cópia própria da imagem de produto no storage (Onda 1). -------
+  await runProductImageChecks({ api, report });
 
   // --- Link de apresentação -- extraído pra
   // smoke-test/presentation-link.ts (revisão de qualidade de código).
