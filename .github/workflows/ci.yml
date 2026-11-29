@@ -112,6 +112,9 @@ jobs:
       ASAAS_API_KEY: ""
       ASAAS_WEBHOOK_AUTH_TOKEN: ci-asaas-webhook-token
       ZAPSIGN_WEBHOOK_AUTH_TOKEN: ci-zapsign-webhook-token
+      # Stub GraphQL que smoke-test/fireflies.ts sobe nesta porta -- a
+      # suíte nunca fala com o Fireflies de verdade.
+      FIREFLIES_API_URL: http://localhost:3999/graphql
     steps:
       - uses: actions/checkout@v4
 

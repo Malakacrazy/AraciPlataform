@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { PrismaService } from '../prisma/prisma.service';
 import { ApiError, NotFoundError } from '../common/api-error';
+import { normalizeSourceUrl } from './source-url';
 
 export const productInputSchema = z.object({
   name: z.string().min(1),
@@ -14,6 +15,8 @@ export const productInputSchema = z.object({
   sourceUrl: z.url().optional(), // preenchido quando capturado via Captura/web scraper
   isGeneric: z.boolean().optional(), // placeholder quando o SKU ainda não foi escolhido
   category: z.string().optional(),
+  sku: z.string().trim().min(1).max(120).optional(),
+  unit: z.string().trim().min(1).max(40).optional(),
   variantOfId: z.string().min(1).optional(),
   variantLabel: z.string().min(1).optional(),
 });
@@ -41,7 +44,10 @@ export class ProductsService {
   async getProduct(accountId: string, id: string) {
     const product = await this.prisma.db.product.findFirst({
       where: { id, accountId },
-      include: productListInclude,
+      include: {
+        ...productListInclude,
+        priceHistory: { orderBy: { recordedAt: 'desc' as const }, take: 20 },
+      },
     });
     if (!product) {
       throw new NotFoundError('Produto');
@@ -93,6 +99,13 @@ export class ProductsService {
   // o único identificador estável de origem que a extensão manda; sem
   // ele (cadastro manual pela própria plataforma) sempre cria novo,
   // porque não há como saber se é "o mesmo" produto.
+  //
+  // Onda 1 (29 nov 2026): a URL é normalizada (ver source-url.ts) e o
+  // find-then-write roda numa transação com advisory lock pela URL --
+  // mesmo padrão de invoices.service.ts. Sem o lock, dois envios
+  // simultâneos do mesmo item (dois cliques em "Enviar") passavam os dois
+  // pelo findFirst e criavam dois Products. Não é @@unique porque um
+  // catálogo de produção pode já ter duplicatas, e a migration falharia.
   async createProduct(accountId: string, input: ProductInput) {
     if (input.variantOfId) {
       if (!input.variantLabel) {
@@ -104,21 +117,34 @@ export class ProductsService {
       }
       await this.validateVariantOf(accountId, null, input.variantOfId);
     }
-    if (input.sourceUrl) {
-      const existing = await this.prisma.db.product.findFirst({
-        where: { accountId, sourceUrl: input.sourceUrl },
+    if (!input.sourceUrl) {
+      return this.prisma.db.$transaction(async (tx) => {
+        const created = await tx.product.create({ data: { ...input, accountId }, include: productListInclude });
+        await recordPriceIfChanged(tx, created.id, null, input.price, 'manual');
+        return created;
+      });
+    }
+
+    const rawUrl = input.sourceUrl;
+    const sourceUrl = normalizeSourceUrl(rawUrl);
+    const data = { ...input, sourceUrl };
+    return this.prisma.db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`product-source:${accountId}:${sourceUrl}`}))`;
+      // A URL crua também casa: produtos gravados antes da normalização
+      // ficaram com o href original, e devem ser atualizados, não
+      // duplicados, no primeiro reenvio depois desta mudança.
+      const existing = await tx.product.findFirst({
+        where: { accountId, sourceUrl: { in: [...new Set([sourceUrl, rawUrl])] } },
+        orderBy: { createdAt: 'asc' },
       });
       if (existing) {
-        return this.prisma.db.product.update({
-          where: { id: existing.id },
-          data: input,
-          include: productListInclude,
-        });
+        const updated = await tx.product.update({ where: { id: existing.id }, data, include: productListInclude });
+        await recordPriceIfChanged(tx, existing.id, existing.price, input.price, 'captura');
+        return updated;
       }
-    }
-    return this.prisma.db.product.create({
-      data: { ...input, accountId },
-      include: productListInclude,
+      const created = await tx.product.create({ data: { ...data, accountId }, include: productListInclude });
+      await recordPriceIfChanged(tx, created.id, null, input.price, 'captura');
+      return created;
     });
   }
 
@@ -127,14 +153,15 @@ export class ProductsService {
     id: string,
     input: Partial<ProductInput>,
   ) {
-    await this.getProduct(accountId, id);
+    const current = await this.getProduct(accountId, id);
     if (input.variantOfId) {
       await this.validateVariantOf(accountId, id, input.variantOfId);
     }
-    return this.prisma.db.product.update({
-      where: { id },
-      data: input,
-      include: productListInclude,
+    const data = input.sourceUrl ? { ...input, sourceUrl: normalizeSourceUrl(input.sourceUrl) } : input;
+    return this.prisma.db.$transaction(async (tx) => {
+      const updated = await tx.product.update({ where: { id }, data, include: productListInclude });
+      await recordPriceIfChanged(tx, id, current.price, input.price, 'manual');
+      return updated;
     });
   }
 
@@ -160,4 +187,21 @@ export class ProductsService {
     }
     await this.prisma.db.productImage.delete({ where: { id } });
   }
+}
+
+type PriceTx = Pick<PrismaService['db'], 'productPriceHistory'>;
+
+// Uma linha por MUDANÇA de preço, não por envio -- reenviar o orçamento
+// com o mesmo preço não deve encher o histórico. Preço ausente no input
+// ("não informado") não é mudança.
+async function recordPriceIfChanged(
+  tx: PriceTx,
+  productId: string,
+  previous: unknown,
+  next: number | undefined,
+  source: 'captura' | 'manual',
+) {
+  if (next === undefined) return;
+  if (previous !== null && previous !== undefined && Number(previous) === next) return;
+  await tx.productPriceHistory.create({ data: { productId, price: next, source } });
 }

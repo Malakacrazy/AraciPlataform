@@ -123,6 +123,8 @@ model Account {
   expenses              Expense[]
   studioFixedCosts      StudioFixedCost[]
   requiredDocumentTypes RequiredDocumentType[]
+  firefliesCredential   FirefliesCredential?
+  meetings              Meeting[]
 }
 
 // Aba 01 ("Custos Fixos do Estúdio") -- item por item (aluguel, software,
@@ -312,6 +314,7 @@ model Client {
   projects      Project[]
   magicLinks    ClientMagicLink[]
   sessions      ClientSession[]
+  meetings      Meeting[]
 
   @@index([accountId])
 }
@@ -475,6 +478,7 @@ model Opportunity {
 
   proposals Proposal[]
   project   Project?
+  meetings  Meeting[]
 
   @@index([clientId])
 }
@@ -562,6 +566,7 @@ model Project {
   allocations        Allocation[]
   expenses           Expense[]
   collaboratorAccess CollaboratorProjectAccess[]
+  meetings           Meeting[]
 
   @@index([accountId])
   @@index([clientId])
@@ -688,6 +693,8 @@ model Task {
   // rótulo decorativo, não uma regra de verdade.
   dependsOn Task[] @relation("TaskDependency")
   blocks    Task[] @relation("TaskDependency")
+
+  meetingActionItem MeetingActionItem?
 
   @@index([phaseId])
 }
@@ -896,6 +903,12 @@ model Product {
   // categorias do estúdio pode mudar.
   category String?
 
+  // Campos que o Captura já extrai da loja e antes se perdiam no envio
+  // (Onda 1, 29 nov 2026). unit é texto livre como a loja escreve ("m²",
+  // "caixa", "un").
+  sku  String?
+  unit String?
+
   // Variante = outro Product apontando pro produto "pai" via variantOfId
   // (ex.: mesmo sofá, acabamentos diferentes) -- não um model separado,
   // pra não duplicar a lógica de especificação/moodboard/Captura que já
@@ -910,8 +923,26 @@ model Product {
   images ProductImage[]
 
   specifications ProductSpecification[]
+  priceHistory   ProductPriceHistory[]
 
   @@index([accountId])
+  // Upsert do Captura procura por (accountId, sourceUrl) a cada envio.
+  @@index([accountId, sourceUrl])
+}
+
+// Cada preço observado de um produto -- o Captura reenvia o item quando o
+// orçamento é mandado de novo, e sem isto o preço antigo era sobrescrito
+// sem rastro. Uma linha por mudança (não por envio): reenviar com o mesmo
+// preço não gera linha nova.
+model ProductPriceHistory {
+  id         String   @id @default(cuid())
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  price      Decimal
+  source     String // "captura" | "manual"
+  recordedAt DateTime @default(now())
+
+  @@index([productId, recordedAt])
 }
 
 // Galeria de fotos extras do produto -- imageUrl continua sendo a capa
@@ -948,6 +979,11 @@ model ProductSpecification {
   clientApproved Boolean  @default(false)
   clientComment  String?
   createdAt      DateTime @default(now())
+
+  // Observação interna do estúdio sobre o item neste ambiente (o campo
+  // "obs" do Captura). Nunca vai pro link público -- clientComment é o
+  // campo do cliente.
+  notes String?
 
   // Achado A49 da auditoria de 30 ago 2026: clientApproved carregava dois
   // significados ao mesmo tempo -- "o cliente aprovou pelo link público"
@@ -1261,4 +1297,78 @@ model AuditLog {
 
   @@index([accountId, entityType, entityId])
   @@index([accountId, createdAt])
+}
+
+// Onda 1 (29 nov 2026): integração com o Fireflies.ai (notas de reunião
+// com IA). Uma chave por conta (o estúdio), configurada por admin em
+// /team. Cifrada com o mesmo AES-256-GCM do GoogleCredential
+// (google-credential-crypto.ts) -- a chave dá leitura de todas as
+// reuniões gravadas do dono dela.
+model FirefliesCredential {
+  id            String    @id @default(cuid())
+  accountId     String    @unique
+  account       Account   @relation(fields: [accountId], references: [id])
+  apiKeyEnc     String
+  apiKeyIv      String
+  apiKeyTag     String
+  // Dono da chave segundo o próprio Fireflies (query `user` na hora de
+  // salvar) -- só pra tela mostrar "conectado como ...".
+  ownerEmail    String?
+  lastSyncedAt  DateTime?
+  lastSyncError String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+// Reunião importada do Fireflies. Só o resumo e os metadados -- a
+// transcrição NÃO é guardada (minimização LGPD): transcriptUrl abre no
+// próprio Fireflies, que exige login. Vínculo com cliente/projeto/
+// oportunidade é automático quando o e-mail de um participante bate com
+// exatamente um Client (ver MeetingsService.matchMeeting); senão fica
+// sem vínculo até alguém classificar em /reunioes.
+model Meeting {
+  id              String   @id @default(cuid())
+  accountId       String
+  account         Account  @relation(fields: [accountId], references: [id])
+  firefliesId     String
+  title           String
+  date            DateTime
+  durationMinutes Float?
+  overview        String?
+  transcriptUrl   String?
+  organizerEmail  String?
+  participants    String[] // e-mails em minúsculo, sem duplicata
+  clientId        String?
+  client          Client?      @relation(fields: [clientId], references: [id])
+  projectId       String?
+  project         Project?     @relation(fields: [projectId], references: [id])
+  opportunityId   String?
+  opportunity     Opportunity? @relation(fields: [opportunityId], references: [id])
+  linkedAutomatically Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  actionItems MeetingActionItem[]
+
+  @@unique([accountId, firefliesId])
+  @@index([accountId, date])
+  @@index([clientId])
+  @@index([projectId])
+  @@index([opportunityId])
+}
+
+// Item de ação extraído pelo próprio Fireflies (summary.action_items).
+// Nunca vira Task sozinho: alguém confirma em qual fase do projeto ele
+// entra (status pendente -> criada, com taskId) ou descarta.
+model MeetingActionItem {
+  id        String   @id @default(cuid())
+  meetingId String
+  meeting   Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  text      String
+  order     Int
+  status    String   @default("pendente") // pendente | criada | descartada
+  taskId    String?  @unique
+  task      Task?    @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+
+  @@index([meetingId])
 }

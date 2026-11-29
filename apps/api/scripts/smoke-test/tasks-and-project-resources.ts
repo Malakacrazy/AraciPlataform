@@ -572,13 +572,18 @@ export async function runTasksAndProjectResourcesChecks({
 
   const spec1Res = await api(`/v1/areas/${areaId}/specifications`, {
     method: "POST",
-    body: JSON.stringify({ productId: product1Id, quantity: 1, unitPrice: 8200 }),
+    body: JSON.stringify({ productId: product1Id, quantity: 1, unitPrice: 8200, notes: "Conferir tecido com a cliente" }),
   });
   report("POST /areas/:id/specifications → 201", spec1Res.status === 201, spec1Res.body);
   const spec1Id = spec1Res.body?.data?.id;
   report(
     "Especificação traz product.category — é o que o rollup por categoria da tela de FF&E do projeto usa",
     spec1Res.body?.data?.product?.category === "mobiliario",
+    spec1Res.body
+  );
+  report(
+    "Especificação guarda a observação interna do estúdio (campo obs do Captura)",
+    spec1Res.body?.data?.notes === "Conferir tecido com a cliente",
     spec1Res.body
   );
 

@@ -353,6 +353,10 @@ export interface Product {
   sourceUrl?: string | null;
   isGeneric: boolean;
   category?: string | null;
+  sku?: string | null;
+  unit?: string | null;
+  // Só em GET /products/:id -- últimas 20 mudanças, mais recente primeiro.
+  priceHistory?: ProductPriceHistoryEntry[];
   // Variante = outro Product apontando pra este via variantOfId -- ver
   // schema.prisma. variantOf/variants só vêm preenchidos em GET /products
   // e GET /products/:id.
@@ -361,6 +365,13 @@ export interface Product {
   variantOf?: { id: string; name: string } | null;
   variants?: ProductVariantSummary[];
   images?: ProductImage[];
+}
+
+export interface ProductPriceHistoryEntry {
+  id: string;
+  price: string;
+  source: "captura" | "manual";
+  recordedAt: string;
 }
 
 export interface Area {
@@ -377,6 +388,7 @@ export interface ProductSpecification {
   quantity: number;
   unitPrice?: string | null;
   clientApproved: boolean;
+  notes?: string | null;
   clientComment?: string | null;
 }
 
@@ -712,4 +724,35 @@ export interface AuditLogResponse {
   total: number;
   page: number;
   pageSize: number;
+}
+
+// Onda 1 -- reuniões importadas do Fireflies (ver apps/api/src/meetings).
+export type FirefliesStatus =
+  | { connected: false }
+  | { connected: true; ownerEmail: string | null; lastSyncedAt: string | null; lastSyncError: string | null };
+
+export interface MeetingActionItem {
+  id: string;
+  text: string;
+  order: number;
+  status: "pendente" | "criada" | "descartada";
+  taskId?: string | null;
+}
+
+export interface Meeting {
+  id: string;
+  title: string;
+  date: string;
+  durationMinutes?: number | null;
+  overview?: string | null;
+  transcriptUrl?: string | null;
+  participants: string[];
+  clientId?: string | null;
+  projectId?: string | null;
+  opportunityId?: string | null;
+  linkedAutomatically: boolean;
+  client?: { id: string; name: string } | null;
+  project?: { id: string; name: string } | null;
+  opportunity?: { id: string; title: string } | null;
+  actionItems: MeetingActionItem[];
 }

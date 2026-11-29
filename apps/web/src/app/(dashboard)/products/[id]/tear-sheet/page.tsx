@@ -108,6 +108,8 @@ export default async function TearSheetPage({ params }: { params: Promise<{ id: 
         <div className="grid grid-cols-2 gap-4 text-sm">
           <Field label="Categoria" value={product.category ?? null} />
           <Field label="Fornecedor" value={product.supplier ?? null} />
+          <Field label="SKU" value={product.sku ?? null} />
+          <Field label="Unidade" value={product.unit ?? null} />
           <Field label="Preço" value={product.price ? `R$ ${Number(product.price).toLocaleString("pt-BR")}` : null} />
           <Field label="Dimensões" value={product.dimensions ?? null} />
           <Field label="Acabamento" value={product.finish ?? null} />
@@ -140,6 +142,21 @@ export default async function TearSheetPage({ params }: { params: Promise<{ id: 
                       R$ {Number(v.price).toLocaleString("pt-BR")}
                     </span>
                   )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {product.priceHistory && product.priceHistory.length > 1 && (
+          <div className="flex flex-col gap-1 text-sm print:hidden">
+            <span className="text-xs uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Histórico de preço</span>
+            <ul className="flex flex-col gap-0.5">
+              {product.priceHistory.map((h) => (
+                <li key={h.id} className="flex gap-3 font-mono text-xs text-zinc-500 dark:text-zinc-400">
+                  <span>{new Date(h.recordedAt).toLocaleDateString("pt-BR")}</span>
+                  <span className="text-zinc-900 dark:text-zinc-50">R$ {Number(h.price).toLocaleString("pt-BR")}</span>
+                  <span>{h.source === "captura" ? "Captura" : "manual"}</span>
                 </li>
               ))}
             </ul>

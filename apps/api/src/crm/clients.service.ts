@@ -68,7 +68,7 @@ export class ClientsService {
   }
 
   async deleteClient(accountId: string, id: string) {
-    await this.getClient(accountId, id);
+    const client = await this.getClient(accountId, id);
     // Mesmo raciocínio de ProjectsService.deleteProject: OfficeLink e
     // Activity não têm FK para Client (polimórficos), então precisam de
     // limpeza explícita para não deixar vínculo/nota órfão e inacessível
@@ -88,6 +88,7 @@ export class ClientsService {
       }),
       this.prisma.db.clientMagicLink.deleteMany({ where: { clientId: id } }),
       this.prisma.db.clientSession.deleteMany({ where: { clientId: id } }),
+      ...(client.email ? [scrubEmailFromMeetings(this.prisma.db, accountId, client.email)] : []),
       this.prisma.db.client.delete({ where: { id } }),
     ]);
   }
@@ -216,6 +217,7 @@ export class ClientsService {
       // ClientMagicLink também limpo por simetria com deleteClient acima.
       await tx.clientSession.deleteMany({ where: { clientId: id } });
       await tx.clientMagicLink.deleteMany({ where: { clientId: id } });
+      if (client.email) await scrubEmailFromMeetings(tx, accountId, client.email);
 
       const logs = await tx.auditLog.findMany({
         where: { accountId, entityType: 'Client', entityId: id },
@@ -330,4 +332,23 @@ export class ClientsService {
       }
     }
   }
+}
+
+// Onda 1 (29 nov 2026): reuniões importadas do Fireflies guardam os
+// e-mails dos participantes (Meeting.participants). Apagar ou anonimizar
+// o cliente precisa tirar o e-mail dele de lá também -- senão o dado que
+// o titular pediu pra apagar continuaria em cada reunião de que ele
+// participou. O resumo da reunião fica: é registro do projeto, como
+// Activity.
+type RawExecutor = {
+  $executeRaw: (query: TemplateStringsArray, ...values: unknown[]) => Prisma.PrismaPromise<number>;
+};
+function scrubEmailFromMeetings(db: RawExecutor, accountId: string, email: string) {
+  const normalized = email.toLowerCase();
+  return db.$executeRaw`
+    UPDATE "Meeting"
+    SET "participants" = array_remove("participants", ${normalized}),
+        "organizerEmail" = NULLIF("organizerEmail", ${normalized})
+    WHERE "accountId" = ${accountId} AND ${normalized} = ANY("participants")
+  `;
 }

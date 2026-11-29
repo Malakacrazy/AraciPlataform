@@ -28,6 +28,8 @@ const ALLOWED_ABSENT = {
   NEXT_RUNTIME: "definida pelo próprio Next.js em runtime",
   ZAPSIGN_SANDBOX_API_TOKEN:
     "ZAPSIGN_ENV está fixo em 'production' no render.yaml, então zapsign-client.ts nunca lê o token de sandbox naquele ambiente",
+  FIREFLIES_API_URL:
+    "só o smoke test define (aponta o stub GraphQL local); em produção fica sem definir e fireflies-client.ts usa a API real",
 };
 
 const APPS = [

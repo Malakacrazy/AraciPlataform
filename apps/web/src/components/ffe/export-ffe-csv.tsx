@@ -29,23 +29,27 @@ function buildCsv(areas: Area[], specsByArea: ProductSpecification[][]): string 
   const header = [
     "Ambiente",
     "Produto",
+    "SKU",
     "Fornecedor",
     "Categoria",
     "Quantidade",
     "Preço unitário",
     "Total da linha",
     "Status",
+    "Observação",
   ];
   const rows = areas.flatMap((area, i) =>
     specsByArea[i].map((spec) => [
       csvField(area.name),
       csvField(spec.product.name),
+      csvField(spec.product.sku ?? ""),
       csvField(spec.product.supplier ?? ""),
       csvField(spec.product.category ?? ""),
       String(spec.quantity),
       spec.unitPrice ? csvNumber(Number(spec.unitPrice)) : "",
       csvNumber(lineTotal(spec)),
       spec.clientApproved ? "Aprovado" : "Aguardando",
+      csvField(spec.notes ?? ""),
     ]),
   );
   // ﻿ (BOM) -- sem isso o Excel no Windows abre acento como lixo, já que

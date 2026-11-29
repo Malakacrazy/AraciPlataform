@@ -28,6 +28,8 @@ export async function createProduct(formData: FormData) {
       leadTimeDays: leadTimeRaw ? Number(leadTimeRaw) : undefined,
       isGeneric,
       category: emptyToUndefined(formData.get("category")),
+      sku: emptyToUndefined(formData.get("sku")),
+      unit: emptyToUndefined(formData.get("unit")),
       // variantOfId vazio ("— nenhum —") vira undefined -- produto nasce
       // top-level; a API exige variantLabel junto quando variantOfId vem
       // preenchido (ver ProductsService.createProduct).

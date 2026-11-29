@@ -100,6 +100,8 @@ import { NotificationsModule } from '../notifications/notifications.module';
   // agora precisa dela pra faturar hora_tecnica por hora apontada — CrmModule
   // já importa ErpModule, então movida pra cá evita depender na direção
   // contrária (ProposalsService injeta RoleRatesService de volta).
-  exports: [ProjectsService, UsersService, RoleRatesService],
+  // TasksService: MeetingsModule transforma item de ação de reunião em
+  // tarefa (Onda 1).
+  exports: [ProjectsService, UsersService, RoleRatesService, TasksService],
 })
 export class ErpModule {}

@@ -166,6 +166,21 @@ export default async function ProductsPage() {
               className="rounded-md border border-zinc-300 bg-transparent px-3 py-1.5 text-zinc-900 dark:border-zinc-700 dark:text-zinc-50"
             />
           </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-zinc-500 dark:text-zinc-400">SKU</span>
+            <input
+              name="sku"
+              className="rounded-md border border-zinc-300 bg-transparent px-3 py-1.5 text-zinc-900 dark:border-zinc-700 dark:text-zinc-50"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-zinc-500 dark:text-zinc-400">Unidade</span>
+            <input
+              name="unit"
+              placeholder="ex.: un, m², caixa"
+              className="rounded-md border border-zinc-300 bg-transparent px-3 py-1.5 text-zinc-900 dark:border-zinc-700 dark:text-zinc-50"
+            />
+          </label>
           <label className="flex items-center gap-2 text-sm">
             <input name="isGeneric" type="checkbox" />
             <span className="text-zinc-500 dark:text-zinc-400">Genérico (SKU ainda não definido)</span>

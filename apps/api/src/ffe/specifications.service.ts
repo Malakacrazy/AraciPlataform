@@ -9,6 +9,7 @@ export const specificationInputSchema = z.object({
   productId: z.string().min(1),
   quantity: z.number().int().positive().optional(),
   unitPrice: z.number().nonnegative().optional(),
+  notes: z.string().max(2000).optional(),
 });
 
 export type SpecificationInput = z.infer<typeof specificationInputSchema>;
@@ -18,6 +19,7 @@ export const specificationUpdateSchema = z.object({
   unitPrice: z.number().nonnegative().optional(),
   clientApproved: z.boolean().optional(),
   clientComment: z.string().optional(),
+  notes: z.string().max(2000).optional(),
 });
 
 export type SpecificationUpdateInput = z.infer<

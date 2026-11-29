@@ -183,6 +183,9 @@ export default async function ProjectFfePage({ params }: { params: Promise<{ id:
                       {spec.product.isGeneric && (
                         <span className="ml-1 text-xs text-zinc-400 dark:text-zinc-600">(genérico)</span>
                       )}
+                      {spec.notes && (
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400">{spec.notes}</p>
+                      )}
                     </td>
                     <td className="py-2 pr-3 text-zinc-500 dark:text-zinc-400">{spec.product.supplier ?? "—"}</td>
                     <td className="py-2 pr-3 font-mono text-zinc-500 dark:text-zinc-400">{spec.quantity}</td>

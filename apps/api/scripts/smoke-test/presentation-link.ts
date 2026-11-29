@@ -72,6 +72,11 @@ export async function runPresentationLinkChecks({
     publicSpec1?.product?.supplier === undefined,
     publicSpec1
   );
+  report(
+    "Link público: a observação interna do estúdio (notes) nunca chega ao cliente",
+    publicSpec1 !== undefined && publicSpec1?.notes === undefined,
+    publicSpec1
+  );
 
   // Item "grande" da lista de 11 (adiado até a taxonomia documental estar
   // em uso real): documento visível ao cliente no link de apresentação.
