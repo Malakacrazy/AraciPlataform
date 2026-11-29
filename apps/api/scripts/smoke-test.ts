@@ -328,7 +328,7 @@ async function main() {
     });
 
   // --- Tarefas, chaves de API, membros/alocações/ausências de projeto,
-  // produtos/variantes FF&E, checkout do carrinho e quadro tldraw --
+  // produtos/variantes FF&E, ausência de checkout do carrinho e quadro tldraw --
   // extraído pra smoke-test/tasks-and-project-resources.ts (revisão de
   // qualidade de código). -------------------------------------------
   const { product1Id, spec1Id } = await runTasksAndProjectResourcesChecks({

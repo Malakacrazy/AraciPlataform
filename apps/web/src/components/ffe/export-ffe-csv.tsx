@@ -22,7 +22,7 @@ function csvField(value: string): string {
 
 function lineTotal(spec: ProductSpecification): number {
   if (spec.unitPrice === null || spec.unitPrice === undefined) return 0;
-  return spec.quantity * Number(spec.unitPrice) * (1 + Number(spec.markupPercent ?? 0));
+  return spec.quantity * Number(spec.unitPrice);
 }
 
 function buildCsv(areas: Area[], specsByArea: ProductSpecification[][]): string {
@@ -33,7 +33,6 @@ function buildCsv(areas: Area[], specsByArea: ProductSpecification[][]): string 
     "Categoria",
     "Quantidade",
     "Preço unitário",
-    "Markup (%)",
     "Total da linha",
     "Status",
   ];
@@ -45,7 +44,6 @@ function buildCsv(areas: Area[], specsByArea: ProductSpecification[][]): string 
       csvField(spec.product.category ?? ""),
       String(spec.quantity),
       spec.unitPrice ? csvNumber(Number(spec.unitPrice)) : "",
-      spec.markupPercent ? csvNumber(Number(spec.markupPercent) * 100) : "0",
       csvNumber(lineTotal(spec)),
       spec.clientApproved ? "Aprovado" : "Aguardando",
     ]),

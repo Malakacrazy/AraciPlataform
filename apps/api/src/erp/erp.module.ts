@@ -95,7 +95,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
     RequiredDocumentTypesService,
   ],
   // ProjectsService/UsersService são usados por CrmModule (conversão de
-  // oportunidade ganha em projeto) e por FfeModule (checkout do carrinho).
+  // oportunidade ganha em projeto) e por FfeModule (áreas e moodboards).
   // RoleRatesService mudou de módulo (era CrmModule) porque InvoicesService
   // agora precisa dela pra faturar hora_tecnica por hora apontada — CrmModule
   // já importa ErpModule, então movida pra cá evita depender na direção

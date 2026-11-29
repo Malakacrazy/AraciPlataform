@@ -376,11 +376,7 @@ export interface ProductSpecification {
   product: Product;
   quantity: number;
   unitPrice?: string | null;
-  markupPercent?: string | null;
   clientApproved: boolean;
-  // Achado A49 da auditoria de 30 ago 2026: sinal de "já virou fatura",
-  // separado de clientApproved -- ver FfeCart e specifications.service.ts.
-  invoicedAt?: string | null;
   clientComment?: string | null;
 }
 
@@ -640,7 +636,6 @@ export interface FfeProdutoResumo {
 export interface DashboardFfe {
   porProjeto: FfeProjetoResumo[];
   produtosMaisEspecificados: FfeProdutoResumo[];
-  markupMedioPercent: number | null;
   especificacoesSemPreco: number;
 }
 

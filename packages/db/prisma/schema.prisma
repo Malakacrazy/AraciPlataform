@@ -941,6 +941,9 @@ model ProductSpecification {
   product        Product  @relation(fields: [productId], references: [id])
   quantity       Int      @default(1)
   unitPrice      Decimal?
+  // DEPRECATED (29 nov 2026): o estúdio não cobra comissão sobre FF&E e
+  // nenhum código lê ou grava esta coluna. Mantida só até conferir se há
+  // dado real em produção; depois, remover numa migration própria.
   markupPercent  Decimal?
   clientApproved Boolean  @default(false)
   clientComment  String?
@@ -956,6 +959,8 @@ model ProductSpecification {
   // invoicedAt separa os dois: clientApproved continua só "o cliente
   // aprovou" (sinal pra equipe saber que pode faturar), invoicedAt é a
   // guarda de corrida e o filtro real do carrinho.
+  // DEPRECATED (29 nov 2026): o checkout do carrinho que gerava fatura de
+  // FF&E foi removido -- mesma situação de markupPercent acima.
   invoicedAt DateTime?
 
   @@index([areaId])

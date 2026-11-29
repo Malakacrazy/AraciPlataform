@@ -404,28 +404,23 @@ function summarizeCapacidade(
 interface ProductSpecificationRow {
   quantity: number;
   unitPrice: unknown;
-  markupPercent: unknown;
   clientApproved: boolean;
   productId: string;
   product: { name: string };
   area: { projectId: string; project: { name: string } };
 }
 
-// Mesma fórmula de valor de linha do checkout real
-// (ProductSpecification.approveCartToInvoiceDraft em
-// apps/api/src/ffe/specifications.service.ts) -- não reinventada aqui,
-// só reaplicada pra somar o que já foi aprovado e o que ainda pode vir a
-// ser (specs com preço definido mas clientApproved ainda false).
-function lineTotal(spec: Pick<ProductSpecificationRow, 'quantity' | 'unitPrice' | 'markupPercent'>): number {
-  return spec.quantity * Number(spec.unitPrice) * (1 + Number(spec.markupPercent ?? 0));
+// O estúdio não cobra comissão nem markup sobre FF&E (decisão de 29 nov
+// 2026): a especificação é a lista de compras do cliente, e unitPrice é o
+// preço de referência na loja. O valor da linha é só quantidade × preço.
+function lineTotal(spec: Pick<ProductSpecificationRow, 'quantity' | 'unitPrice'>): number {
+  return spec.quantity * Number(spec.unitPrice);
 }
 
 function summarizeFfe(specs: ProductSpecificationRow[]) {
   const porProjetoMap = new Map<string, { projetoId: string; nome: string; valorAprovado: number; valorPendente: number }>();
   let especificacoesSemPreco = 0;
   const produtosMap = new Map<string, { productId: string; nome: string; quantidadeTotal: number }>();
-  let somaMarkup = 0;
-  let contagemMarkup = 0;
 
   for (const spec of specs) {
     if (spec.unitPrice === null || spec.unitPrice === undefined) {
@@ -448,11 +443,6 @@ function summarizeFfe(specs: ProductSpecificationRow[]) {
     }
     porProjetoMap.set(projetoId, entry);
 
-    if (spec.markupPercent !== null && spec.markupPercent !== undefined) {
-      somaMarkup += Number(spec.markupPercent);
-      contagemMarkup++;
-    }
-
     const produto = produtosMap.get(spec.productId) ?? {
       productId: spec.productId,
       nome: spec.product.name,
@@ -469,7 +459,6 @@ function summarizeFfe(specs: ProductSpecificationRow[]) {
   return {
     porProjeto: [...porProjetoMap.values()],
     produtosMaisEspecificados,
-    markupMedioPercent: contagemMarkup > 0 ? somaMarkup / contagemMarkup : null,
     especificacoesSemPreco,
   };
 }
@@ -507,7 +496,6 @@ export class BiService {
       select: {
         quantity: true,
         unitPrice: true,
-        markupPercent: true,
         clientApproved: true,
         productId: true,
         product: { select: { name: true } },

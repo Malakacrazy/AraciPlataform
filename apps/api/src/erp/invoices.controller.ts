@@ -54,7 +54,7 @@ export class PhaseInvoiceController {
 
 // Sem POST aqui de propósito, mesmo padrão de /projects — uma Invoice só
 // nasce via POST .../phases/:phaseId/invoice, que valida o gate aprovado
-// antes de criar (ou, no FF&E, via checkout do carrinho).
+// antes de criar.
 @AdminOnly()
 @Controller('v1/invoices')
 export class InvoicesController {
