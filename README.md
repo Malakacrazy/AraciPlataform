@@ -95,10 +95,12 @@ OAuth real.
 
 Duas ressalvas antes de confiar num verde:
 
-- **O CI não roda esta suíte.** `.github/workflows/ci.yml` faz `npm ci`,
-  `db:generate`, `turbo run build`, dois `tsc --noEmit` e
-  `check:deploy-config` — e nenhum passo executa o smoke test. Rodar é
-  manual, contra uma API de pé.
+- **O CI roda só a suíte da API.** O job `smoke` de
+  `.github/workflows/ci.yml` sobe um Postgres limpo, aplica as migrations,
+  liga `apps/api` e roda `smoke-test:api`. A suíte do `apps/web` (6
+  checks do proxy BFF) continua manual. Localmente, rodar a suíte duas
+  vezes no mesmo banco falha num check do web-to-lead (e-mail fixo
+  acumula oportunidades) — em banco limpo passa.
 - **A troca de estágio do kanban não é exercitada** em ponto nenhum da
   suíte (`PATCH /opportunities/:id { stage }`), apesar de ser a operação
   que define o quadro.
