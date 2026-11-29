@@ -14,6 +14,7 @@ const LINKS = [
   { href: "/projects", label: "Projetos" },
   { href: "/ffe", label: "FF&E" },
   { href: "/timesheet", label: "Timesheet" },
+  { href: "/reunioes", label: "Reuniões" },
   { href: "/team", label: "Equipe" },
   { href: "/products", label: "Produtos" },
   { href: "/financeiro", label: "Financeiro", adminOnly: true },

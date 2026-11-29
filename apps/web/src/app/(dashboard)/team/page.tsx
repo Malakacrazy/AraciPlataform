@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { apiGet } from "@/lib/api";
-import type { User, TimeEntry, Project, Me, GoogleSyncStatus } from "@/lib/types";
+import type { User, TimeEntry, Project, Me, GoogleSyncStatus, FirefliesStatus } from "@/lib/types";
+import { FirefliesPanel } from "@/components/meetings/fireflies-panel";
 import { updateUser } from "@/components/team/actions";
 import { ApiKeyPanel } from "@/components/team/api-key-panel";
 import { GoogleSyncPanel } from "@/components/team/google-sync-panel";
@@ -59,6 +60,8 @@ export default async function TeamPage({
     apiGet<GoogleSyncStatus>("office/google-credential"),
   ]);
   const isAdmin = me.accessLevel === "admin";
+  // GET /integrations/fireflies é @AdminOnly() -- staff nem chama.
+  const fireflies = isAdmin ? await apiGet<FirefliesStatus>("integrations/fireflies") : null;
   const projectById = new Map(projects.map((p) => [p.id, p]));
   const workload = workloadByUser(entries, projectById);
 
@@ -205,6 +208,8 @@ export default async function TeamPage({
           );
         })}
       </div>
+
+      {fireflies && <FirefliesPanel status={fireflies} />}
     </main>
   );
 }

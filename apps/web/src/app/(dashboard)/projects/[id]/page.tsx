@@ -3,7 +3,8 @@ import { notFound, redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { apiGet, ApiError } from "@/lib/api";
-import type { Project, OfficeLink, Invoice, ProjectMember, User, Activity, Task, ProjectCollaborator, RequiredDocumentType, DocumentChecklistItem, Me } from "@/lib/types";
+import type { Project, OfficeLink, Invoice, ProjectMember, User, Activity, Task, ProjectCollaborator, RequiredDocumentType, DocumentChecklistItem, Me, Meeting } from "@/lib/types";
+import { MeetingCard } from "@/components/meetings/meeting-card";
 import { OfficeLinksSection } from "@/components/office-links/office-links-section";
 import { CronogramaViews } from "@/components/projects/cronograma-views";
 import {
@@ -79,7 +80,10 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
     }
   }
 
-  const activities = await apiGet<Activity[]>(`projects/${id}/activities`);
+  const [activities, meetings] = await Promise.all([
+    apiGet<Activity[]>(`projects/${id}/activities`),
+    apiGet<Meeting[]>(`meetings?projectId=${id}`),
+  ]);
 
   let collaborators: ProjectCollaborator[] = [];
   let canManageCollaborators = true;
@@ -150,6 +154,15 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
       />
 
       <TaskList projectId={id} phases={project.phases} tasks={tasks} users={users} />
+
+      {meetings.length > 0 && (
+        <section className="flex flex-col gap-3 rounded-lg border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
+          <h2 className="font-medium text-zinc-900 dark:text-zinc-50">Reuniões</h2>
+          {meetings.map((m) => (
+            <MeetingCard key={m.id} meeting={m} phases={project.phases} />
+          ))}
+        </section>
+      )}
 
       <section className="rounded-lg border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
         <h2 className="font-medium text-zinc-900 dark:text-zinc-50">Financeiro</h2>

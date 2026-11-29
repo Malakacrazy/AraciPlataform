@@ -7,7 +7,6 @@ import { AreasService } from './areas.service';
 import {
   AreaSpecificationsController,
   SpecificationsController,
-  FfeCheckoutController,
 } from './specifications.controller';
 import { SpecificationsService } from './specifications.service';
 import { ProjectMoodboardsController, MoodboardsController } from './moodboards.controller';
@@ -16,7 +15,7 @@ import { WhiteboardGuestsController } from './whiteboard-guests.controller';
 import { WhiteboardGuestsService } from './whiteboard-guests.service';
 
 @Module({
-  imports: [ErpModule], // AreasService/SpecificationsService/MoodboardsService precisam de ProjectsService
+  imports: [ErpModule], // AreasService/MoodboardsService precisam de ProjectsService
   controllers: [
     ProductsController,
     ProductImagesController,
@@ -24,7 +23,6 @@ import { WhiteboardGuestsService } from './whiteboard-guests.service';
     AreasController,
     AreaSpecificationsController,
     SpecificationsController,
-    FfeCheckoutController,
     ProjectMoodboardsController,
     MoodboardsController,
     WhiteboardGuestsController,

@@ -207,8 +207,8 @@ export async function runExpensesAndBiChecks({
   report("GET /bi/ffe → 200", ffeRes.status === 200, ffeRes.body);
   const ffeProjetoDoRun = ffeData?.porProjeto?.find((p: any) => p.projetoId === projectIdFirst);
   report(
-    "porProjeto reflete o checkout do carrinho deste run (valorAprovado = 9020)",
-    Math.abs((ffeProjetoDoRun?.valorAprovado ?? 0) - 9020) < 0.01,
+    "porProjeto reflete a especificação aprovada pelo cliente neste run, sem markup (valorAprovado = 8200)",
+    Math.abs((ffeProjetoDoRun?.valorAprovado ?? 0) - 8200) < 0.01,
     ffeProjetoDoRun
   );
   report(

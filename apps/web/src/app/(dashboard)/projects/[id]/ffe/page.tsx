@@ -12,9 +12,7 @@ import type {
   MoodboardComment,
   WhiteboardGuestAccess,
   PresentationLink,
-  Me,
 } from "@/lib/types";
-import { FfeCart } from "@/components/ffe/ffe-cart";
 import { createArea, deleteArea, createSpecification, deleteSpecification } from "@/components/ffe/actions";
 import {
   createMoodboard,
@@ -42,15 +40,13 @@ export default async function ProjectFfePage({ params }: { params: Promise<{ id:
   let products: Product[];
   let moodboards: Moodboard[];
   let presentationLink: PresentationLink | null;
-  let me: Me;
   try {
-    [project, areas, products, moodboards, presentationLink, me] = await Promise.all([
+    [project, areas, products, moodboards, presentationLink] = await Promise.all([
       apiGet<Project>(`projects/${id}`),
       apiGet<Area[]>(`projects/${id}/areas`),
       apiGet<Product[]>("products"),
       apiGet<Moodboard[]>(`projects/${id}/moodboards`),
       apiGet<PresentationLink | null>(`projects/${id}/presentation-link`),
-      apiGet<Me>("me"),
     ]);
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) {
@@ -58,12 +54,6 @@ export default async function ProjectFfePage({ params }: { params: Promise<{ id:
     }
     throw err;
   }
-  // FfeCheckoutController agora exige admin (achado A6 da auditoria de 30
-  // ago 2026: faturar o carrinho de FF&E era possível pra qualquer staff,
-  // sem checagem de corrida) -- esconder o botão de aprovar pra quem não
-  // é admin evita mostrar um controle que só resultaria em 403.
-  const isAdmin = me.accessLevel === "admin";
-
   const specsByArea = await Promise.all(
     areas.map((area) => apiGet<ProductSpecification[]>(`areas/${area.id}/specifications`)),
   );
@@ -97,9 +87,8 @@ export default async function ProjectFfePage({ params }: { params: Promise<{ id:
     }),
   );
 
-  // Mesma fórmula de linha do checkout real (ver
-  // SpecificationsService.approveCartToInvoiceDraft) -- só reaplicada
-  // aqui pra somar por categoria em vez de por especificação. "Sem
+  // Sem markup: o estúdio não cobra comissão sobre FF&E (decisão de 29
+  // nov 2026), o valor da linha é quantidade × preço de referência. "Sem
   // categoria" agrupa specs cujo produto ainda não tem Product.category
   // preenchido (campo opcional, ver schema.prisma).
   const porCategoria = new Map<string, { aprovado: number; pendente: number }>();
@@ -107,7 +96,7 @@ export default async function ProjectFfePage({ params }: { params: Promise<{ id:
     if (spec.unitPrice === null || spec.unitPrice === undefined) continue;
     const categoria = spec.product.category ?? "Sem categoria";
     const entry = porCategoria.get(categoria) ?? { aprovado: 0, pendente: 0 };
-    const valor = spec.quantity * Number(spec.unitPrice) * (1 + Number(spec.markupPercent ?? 0));
+    const valor = spec.quantity * Number(spec.unitPrice);
     if (spec.clientApproved) entry.aprovado += valor;
     else entry.pendente += valor;
     porCategoria.set(categoria, entry);
@@ -129,7 +118,7 @@ export default async function ProjectFfePage({ params }: { params: Promise<{ id:
           <ExportFfeCsv areas={areas} specsByArea={specsByArea} projectName={project.name} />
         </div>
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
-          Especificação por ambiente e carrinho de aprovação do cliente.
+          Especificação por ambiente — lista de compras do cliente, sem comissão do estúdio.
         </p>
       </div>
 
@@ -194,6 +183,9 @@ export default async function ProjectFfePage({ params }: { params: Promise<{ id:
                       {spec.product.isGeneric && (
                         <span className="ml-1 text-xs text-zinc-400 dark:text-zinc-600">(genérico)</span>
                       )}
+                      {spec.notes && (
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400">{spec.notes}</p>
+                      )}
                     </td>
                     <td className="py-2 pr-3 text-zinc-500 dark:text-zinc-400">{spec.product.supplier ?? "—"}</td>
                     <td className="py-2 pr-3 font-mono text-zinc-500 dark:text-zinc-400">{spec.quantity}</td>
@@ -201,15 +193,8 @@ export default async function ProjectFfePage({ params }: { params: Promise<{ id:
                       {spec.unitPrice ? `R$ ${Number(spec.unitPrice).toLocaleString("pt-BR")}` : "—"}
                     </td>
                     <td className="py-2 pr-3">
-                      {spec.invoicedAt ? (
-                        <span className="text-xs text-emerald-700 dark:text-emerald-400">Faturado</span>
-                      ) : spec.clientApproved ? (
-                        // Achado A49 da auditoria de 30 ago 2026: antes um
-                        // item aprovado pelo cliente já saía daqui como
-                        // "Aprovado" e sumia do carrinho pra sempre --
-                        // agora continua aparecendo (e faturável) até o
-                        // checkout de verdade rodar.
-                        <span className="text-xs text-amber-700 dark:text-amber-400">Aprovado (aguardando fatura)</span>
+                      {spec.clientApproved ? (
+                        <span className="text-xs text-emerald-700 dark:text-emerald-400">Aprovado</span>
                       ) : (
                         <span className="text-xs text-zinc-500 dark:text-zinc-400">Aguardando</span>
                       )}
@@ -277,17 +262,6 @@ export default async function ProjectFfePage({ params }: { params: Promise<{ id:
                   className="w-28 rounded border border-zinc-300 bg-transparent px-2 py-1 text-sm text-zinc-900 dark:border-zinc-700 dark:text-zinc-50"
                 />
               </label>
-              <label className="flex flex-col gap-1 text-xs text-zinc-500 dark:text-zinc-400">
-                Markup (%)
-                <input
-                  name="markupPercent"
-                  type="number"
-                  min="0"
-                  step="1"
-                  placeholder="ex.: 10"
-                  className="w-20 rounded border border-zinc-300 bg-transparent px-2 py-1 text-sm text-zinc-900 dark:border-zinc-700 dark:text-zinc-50"
-                />
-              </label>
               <button type="submit" className="text-xs text-zinc-500 hover:underline dark:text-zinc-400">
                 + Adicionar
               </button>
@@ -312,17 +286,6 @@ export default async function ProjectFfePage({ params }: { params: Promise<{ id:
             Criar
           </button>
         </form>
-      </section>
-
-      <section className="rounded-lg border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
-        <h2 className="font-medium text-zinc-900 dark:text-zinc-50">Carrinho — Aprovação do Cliente</h2>
-        <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-          Aprovar gera a fatura de FF&E no projeto — a compra em si (pedido ao fornecedor, entrega) acontece fora da
-          plataforma.
-        </p>
-        <div className="mt-3">
-          <FfeCart projectId={id} specs={allSpecs} isAdmin={isAdmin} />
-        </div>
       </section>
 
       {moodboards.map((board, i) => (

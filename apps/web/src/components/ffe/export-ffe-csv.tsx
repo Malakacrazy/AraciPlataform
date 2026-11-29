@@ -22,32 +22,34 @@ function csvField(value: string): string {
 
 function lineTotal(spec: ProductSpecification): number {
   if (spec.unitPrice === null || spec.unitPrice === undefined) return 0;
-  return spec.quantity * Number(spec.unitPrice) * (1 + Number(spec.markupPercent ?? 0));
+  return spec.quantity * Number(spec.unitPrice);
 }
 
 function buildCsv(areas: Area[], specsByArea: ProductSpecification[][]): string {
   const header = [
     "Ambiente",
     "Produto",
+    "SKU",
     "Fornecedor",
     "Categoria",
     "Quantidade",
     "Preço unitário",
-    "Markup (%)",
     "Total da linha",
     "Status",
+    "Observação",
   ];
   const rows = areas.flatMap((area, i) =>
     specsByArea[i].map((spec) => [
       csvField(area.name),
       csvField(spec.product.name),
+      csvField(spec.product.sku ?? ""),
       csvField(spec.product.supplier ?? ""),
       csvField(spec.product.category ?? ""),
       String(spec.quantity),
       spec.unitPrice ? csvNumber(Number(spec.unitPrice)) : "",
-      spec.markupPercent ? csvNumber(Number(spec.markupPercent) * 100) : "0",
       csvNumber(lineTotal(spec)),
       spec.clientApproved ? "Aprovado" : "Aguardando",
+      csvField(spec.notes ?? ""),
     ]),
   );
   // ﻿ (BOM) -- sem isso o Excel no Windows abre acento como lixo, já que

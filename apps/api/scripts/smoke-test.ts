@@ -17,6 +17,8 @@ import { runPresentationLinkChecks } from "./smoke-test/presentation-link";
 import { runClientPortalChecks } from "./smoke-test/client-portal";
 import { runProposalVersioningAndLifecycleChecks } from "./smoke-test/proposal-versioning-and-lifecycle";
 import { runTasksAndProjectResourcesChecks } from "./smoke-test/tasks-and-project-resources";
+import { runCapturaChecks } from "./smoke-test/captura";
+import { runFirefliesChecks } from "./smoke-test/fireflies";
 
 // Exercises the real CRM/ERP/FF&E API over HTTP against a running NestJS
 // instance + local Postgres — see docs/fase-0/ and the root README for
@@ -328,7 +330,7 @@ async function main() {
     });
 
   // --- Tarefas, chaves de API, membros/alocações/ausências de projeto,
-  // produtos/variantes FF&E, checkout do carrinho e quadro tldraw --
+  // produtos/variantes FF&E, ausência de checkout do carrinho e quadro tldraw --
   // extraído pra smoke-test/tasks-and-project-resources.ts (revisão de
   // qualidade de código). -------------------------------------------
   const { product1Id, spec1Id } = await runTasksAndProjectResourcesChecks({
@@ -342,6 +344,10 @@ async function main() {
     user2,
   });
 
+  // --- Captura: upsert por URL normalizada, histórico de preço, envio
+  // concorrente (Onda 1). ------------------------------------------
+  await runCapturaChecks({ api, report });
+
   // --- Link de apresentação -- extraído pra
   // smoke-test/presentation-link.ts (revisão de qualidade de código).
   // -------------------------------------------------------------------
@@ -351,6 +357,10 @@ async function main() {
   // Extraído pra smoke-test/client-portal.ts (revisão de qualidade de
   // código). ---------------------------------------------------------
   await runClientPortalChecks({ api, report, baseUrl: BASE_URL, clientId, projectId });
+
+  // --- Fireflies: chave cifrada, sincronização contra stub local,
+  // vínculo automático e item de ação -> tarefa (Onda 1). ------------
+  await runFirefliesChecks({ api, api2, report, prisma, clientId, projectId, firstPhase });
 
   const driveLinkRes = await api(`/v1/projects/${projectId}/office-links`, {
     method: "POST",

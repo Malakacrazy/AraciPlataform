@@ -51,28 +51,30 @@ export async function runPresentationLinkChecks({
     publicViewBody
   );
 
-  // spec1 foi criado com unitPrice: 8200, markupPercent: 0.1 -- achados
-  // C-03/C-04: o link público nunca pode devolver esse 8200 cru nem o
-  // 0.1 do markup, e o número que aparece como unitPrice aqui tem que
-  // já ser o preço de venda (8200 × 1,1 = 9020), o mesmo valor que
-  // specifications.service.ts usa pra gerar a fatura de verdade no
-  // checkout.
+  // spec1 foi criado com unitPrice: 8200. Sem comissão sobre FF&E
+  // (decisão de 29 nov 2026), o cliente vê exatamente o preço de
+  // referência da loja -- nenhum acréscimo do estúdio.
   const publicSpec1 = publicViewBody?.data?.areas
     ?.flatMap((a: any) => a.specifications ?? [])
     .find((s: any) => s.product?.id === product1Id);
   report(
-    "Link público: unitPrice já é o preço com markup (9020), não o custo cru (8200)",
-    Number(publicSpec1?.unitPrice) === 9020,
+    "Link público: unitPrice é o preço de referência sem acréscimo (8200)",
+    Number(publicSpec1?.unitPrice) === 8200,
     publicSpec1
   );
   report(
-    "Link público: markupPercent e sourceUrl nunca aparecem no payload (achado C-03)",
+    "Link público: markupPercent e sourceUrl não aparecem no payload (achado C-03)",
     publicSpec1?.markupPercent === undefined && publicSpec1?.product?.sourceUrl === undefined,
     publicSpec1
   );
   report(
     "Link público: product.supplier também nunca aparece (achado A53 -- C-03 tinha ficado incompleto)",
     publicSpec1?.product?.supplier === undefined,
+    publicSpec1
+  );
+  report(
+    "Link público: a observação interna do estúdio (notes) nunca chega ao cliente",
+    publicSpec1 !== undefined && publicSpec1?.notes === undefined,
     publicSpec1
   );
 

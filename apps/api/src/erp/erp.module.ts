@@ -95,11 +95,13 @@ import { NotificationsModule } from '../notifications/notifications.module';
     RequiredDocumentTypesService,
   ],
   // ProjectsService/UsersService são usados por CrmModule (conversão de
-  // oportunidade ganha em projeto) e por FfeModule (checkout do carrinho).
+  // oportunidade ganha em projeto) e por FfeModule (áreas e moodboards).
   // RoleRatesService mudou de módulo (era CrmModule) porque InvoicesService
   // agora precisa dela pra faturar hora_tecnica por hora apontada — CrmModule
   // já importa ErpModule, então movida pra cá evita depender na direção
   // contrária (ProposalsService injeta RoleRatesService de volta).
-  exports: [ProjectsService, UsersService, RoleRatesService],
+  // TasksService: MeetingsModule transforma item de ação de reunião em
+  // tarefa (Onda 1).
+  exports: [ProjectsService, UsersService, RoleRatesService, TasksService],
 })
 export class ErpModule {}

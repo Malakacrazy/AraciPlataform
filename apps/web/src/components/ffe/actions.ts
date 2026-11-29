@@ -31,7 +31,6 @@ export async function createSpecification(projectId: string, areaId: string, for
   }
   const quantityRaw = String(formData.get("quantity") ?? "").trim();
   const unitPriceRaw = String(formData.get("unitPrice") ?? "").trim();
-  const markupRaw = String(formData.get("markupPercent") ?? "").trim();
 
   await call(
     `areas/${areaId}/specifications`,
@@ -41,7 +40,6 @@ export async function createSpecification(projectId: string, areaId: string, for
         productId,
         quantity: quantityRaw ? Number(quantityRaw) : undefined,
         unitPrice: unitPriceRaw ? Number(unitPriceRaw) : undefined,
-        markupPercent: markupRaw ? Number(markupRaw) / 100 : undefined,
       }),
     },
     projectId,
@@ -50,12 +48,4 @@ export async function createSpecification(projectId: string, areaId: string, for
 
 export async function deleteSpecification(projectId: string, specId: string) {
   await call(`specifications/${specId}`, { method: "DELETE" }, projectId);
-}
-
-export async function checkoutCart(projectId: string, specificationIds: string[]) {
-  await call(
-    `projects/${projectId}/ffe-checkout`,
-    { method: "POST", body: JSON.stringify({ specificationIds }) },
-    projectId,
-  );
 }

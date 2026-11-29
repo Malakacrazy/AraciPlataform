@@ -17,6 +17,7 @@ import { ClientPortalModule } from './client-portal/client-portal.module';
 import { CollaboratorPortalModule } from './collaborator-portal/collaborator-portal.module';
 import { WhiteboardGuestPortalModule } from './whiteboard-guest-portal/whiteboard-guest-portal.module';
 import { AuditLogModule } from './audit/audit-log.module';
+import { MeetingsModule } from './meetings/meetings.module';
 import { HttpExceptionFilter } from './common/http-exception.filter';
 
 @Module({
@@ -35,6 +36,7 @@ import { HttpExceptionFilter } from './common/http-exception.filter';
     CollaboratorPortalModule,
     WhiteboardGuestPortalModule,
     AuditLogModule,
+    MeetingsModule,
     // Defesa em profundidade — este serviço não é exposto ao navegador,
     // mas um limite de taxa custa pouco e ajuda contra um chamador
     // comprometido/com bug no lado do apps/web.

@@ -19,19 +19,13 @@ export default async function FfeDashboardPage() {
       <div>
         <h1 className="text-2xl font-semibold text-zinc-900 dark:text-zinc-50">FF&E</h1>
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
-          Valor de carrinho aprovado × pendente por projeto, produtos mais especificados.
+          Valor especificado aprovado × pendente pelo cliente, por projeto; produtos mais especificados.
         </p>
       </div>
 
       <DashboardTabs active="/dashboard/ffe" />
 
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
-          <p className="text-xs uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Markup médio</p>
-          <p className="mt-1 font-mono text-xl text-zinc-900 dark:text-zinc-50">
-            {data.markupMedioPercent !== null ? `${(data.markupMedioPercent * 100).toFixed(0)}%` : "—"}
-          </p>
-        </div>
         <div className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
           <p className="text-xs uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
             Especificações sem preço
@@ -41,7 +35,7 @@ export default async function FfeDashboardPage() {
       </section>
 
       <section className="rounded-lg border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
-        <h2 className="font-medium text-zinc-900 dark:text-zinc-50">Carrinho por projeto</h2>
+        <h2 className="font-medium text-zinc-900 dark:text-zinc-50">Especificado por projeto</h2>
         {data.porProjeto.length === 0 ? (
           <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
             Nenhuma especificação com preço definido ainda.

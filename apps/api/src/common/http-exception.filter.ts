@@ -1,4 +1,4 @@
-import { ArgumentsHost, Catch, ExceptionFilter, Logger } from '@nestjs/common';
+import { ArgumentsHost, Catch, ExceptionFilter, HttpException, Logger } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { ZodError } from 'zod';
 import { Prisma } from '@araci/db';
@@ -75,6 +75,20 @@ export class HttpExceptionFilter implements ExceptionFilter {
         });
         return;
       }
+    }
+
+    // HttpException 4xx lançada pelo próprio Nest/Express (rota que não
+    // existe, body grande demais, JSON malformado) é erro de quem chamou,
+    // não bug do servidor. Antes caía no 500 abaixo e ia pro Sentry -- uma
+    // rota removida (ex.: o checkout de FF&E) respondia "Erro interno" em
+    // vez de 404.
+    if (exception instanceof HttpException && exception.getStatus() < 500) {
+      const status = exception.getStatus();
+      const code =
+        status === 404 ? 'NOT_FOUND' : status === 413 ? 'PAYLOAD_TOO_LARGE' : status === 400 ? 'BAD_REQUEST' : 'HTTP_ERROR';
+      const message = status === 404 ? 'Rota não encontrada.' : 'Requisição inválida.';
+      response.status(status).json({ error: { code, message } });
+      return;
     }
 
     // Não vaza detalhe de erro interno (stack, mensagem de driver) pro

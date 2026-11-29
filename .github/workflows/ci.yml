@@ -74,3 +74,85 @@ jobs:
       # interessa mesmo quando o build passa.
       - name: Conferir manifestos de deploy contra o código
         run: npm run check:deploy-config
+
+  # Onda 0 do plano de 29 nov 2026: o smoke test (~370 checks de ponta a
+  # ponta da API) era só manual -- nada impedia um PR de quebrar fluxo de
+  # proposta, faturamento ou permissões, desde que compilasse. Este job
+  # sobe um Postgres limpo, aplica as migrations, liga apps/api e roda a
+  # suíte contra ele. Banco novo a cada execução, então os checks que
+  # dependem de dado fixo (ex.: o e-mail do web-to-lead) não acumulam
+  # resíduo de execuções anteriores.
+  #
+  # Ambiente: o mesmo .env.example que um dev usa localmente, sobrescrito
+  # pelo `env:` abaixo (dotenv não sobrescreve variável já definida). Sem
+  # ASAAS_API_KEY de propósito -- a suíte prova o caminho "não configurado"
+  # e nunca deve bater na Asaas de verdade.
+  smoke:
+    name: Smoke test da API (Postgres + apps/api)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      PORT: "3001"
+      INTERNAL_API_SECRET: ci-internal-api-secret-not-a-real-secret
+      ALLOWED_EMAIL_DOMAINS: studioaraci.com.br
+      ASAAS_API_KEY: ""
+      ASAAS_WEBHOOK_AUTH_TOKEN: ci-asaas-webhook-token
+      ZAPSIGN_WEBHOOK_AUTH_TOKEN: ci-zapsign-webhook-token
+      # Stub GraphQL que smoke-test/fireflies.ts sobe nesta porta -- a
+      # suíte nunca fala com o Fireflies de verdade.
+      FIREFLIES_API_URL: http://localhost:3999/graphql
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+          cache: "npm"
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Gerar Prisma Client
+        run: npm run db:generate
+
+      - name: Aplicar migrations
+        run: npm run db:migrate:deploy
+
+      - name: Build (packages/db, apps/api)
+        run: npx turbo run build --filter=api...
+
+      - name: Subir apps/api
+        working-directory: apps/api
+        run: |
+          cp .env.example .env
+          # 32 bytes em hex, gerado por execução -- só pra a suíte provar
+          # que o refresh token do Google é guardado cifrado.
+          export GOOGLE_CREDENTIAL_ENCRYPTION_KEY="$(openssl rand -hex 32)"
+          nohup node dist/main > api.log 2>&1 &
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3001/v1/clients || true)
+            if [ "$code" = "401" ]; then echo "API no ar"; exit 0; fi
+            sleep 1
+          done
+          echo "API não subiu em 60s"; cat api.log; exit 1
+
+      - name: Smoke test
+        run: npm run smoke-test:api
+
+      - name: Log da API (em caso de falha)
+        if: failure()
+        run: cat apps/api/api.log

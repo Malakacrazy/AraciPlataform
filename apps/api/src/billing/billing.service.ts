@@ -72,9 +72,8 @@ export class BillingService {
 
   // Cria a cobrança (Boleto + Pix, billingType UNDEFINED -- o cliente
   // escolhe na própria página da Asaas) pra uma Invoice já existente.
-  // Não cria a Invoice; ela já nasce via createInvoiceForPhase ou
-  // approveCartToInvoiceDraft (ver invoices.service.ts /
-  // specifications.service.ts) -- este método só a manda pra cobrança.
+  // Não cria a Invoice; ela já nasce via invoices.service.ts -- este
+  // método só a manda pra cobrança.
   async chargeInvoice(accountId: string, invoiceId: string): Promise<AsaasPayment> {
     // "Está configurado?" é checado antes de qualquer outra coisa --
     // barato, e falhar rápido aqui evita validar o resto do estado da

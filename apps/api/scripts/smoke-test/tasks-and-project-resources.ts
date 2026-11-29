@@ -7,7 +7,7 @@ import type { ApiFn, ReportFn } from "./types";
 // início (Task model existia sem controller/service/tela, achado de
 // dead code) -- o resto acumulado aqui sem seção própria é chaves de
 // API por extensão, membros/alocações/ausências de projeto, produtos e
-// variantes de FF&E, checkout do carrinho e o quadro tldraw (moodboard)
+// variantes de FF&E, ausência de checkout do carrinho e o quadro tldraw (moodboard)
 // com colaboração ao vivo via convidado autenticado por Logto. Devolve
 // product1Id/spec1Id porque smoke-test/presentation-link.ts (já
 // extraído) precisa desses dois fixtures pra testar o link público.
@@ -572,13 +572,18 @@ export async function runTasksAndProjectResourcesChecks({
 
   const spec1Res = await api(`/v1/areas/${areaId}/specifications`, {
     method: "POST",
-    body: JSON.stringify({ productId: product1Id, quantity: 1, unitPrice: 8200, markupPercent: 0.1 }),
+    body: JSON.stringify({ productId: product1Id, quantity: 1, unitPrice: 8200, notes: "Conferir tecido com a cliente" }),
   });
   report("POST /areas/:id/specifications → 201", spec1Res.status === 201, spec1Res.body);
   const spec1Id = spec1Res.body?.data?.id;
   report(
     "Especificação traz product.category — é o que o rollup por categoria da tela de FF&E do projeto usa",
     spec1Res.body?.data?.product?.category === "mobiliario",
+    spec1Res.body
+  );
+  report(
+    "Especificação guarda a observação interna do estúdio (campo obs do Captura)",
+    spec1Res.body?.data?.notes === "Conferir tecido com a cliente",
     spec1Res.body
   );
 
@@ -589,66 +594,26 @@ export async function runTasksAndProjectResourcesChecks({
   report("POST /areas/:id/specifications (produto genérico, sem unitPrice) → 201", spec2Res.status === 201, spec2Res.body);
   const spec2Id = spec2Res.body?.data?.id;
 
-  const checkoutMissingPriceRes = await api(`/v1/projects/${projectId}/ffe-checkout`, {
+  // O estúdio não cobra comissão sobre FF&E (decisão de 29 nov 2026): a
+  // especificação é a lista de compras do cliente e nunca vira fatura.
+  // O checkout do carrinho (POST /projects/:id/ffe-checkout) foi removido
+  // -- se alguém o reintroduzir, este check quebra antes de uma fatura de
+  // mobiliário voltar a aparecer pro cliente.
+  const invoicesAntesRes = await api(`/v1/invoices?projectId=${projectId}`);
+  const checkoutRemovidoRes = await api(`/v1/projects/${projectId}/ffe-checkout`, {
     method: "POST",
-    body: JSON.stringify({ specificationIds: [spec2Id] }),
+    body: JSON.stringify({ specificationIds: [spec1Id, spec2Id] }),
   });
   report(
-    "Checkout de item sem unitPrice → 422 MISSING_PRICE",
-    checkoutMissingPriceRes.status === 422 && checkoutMissingPriceRes.body?.error?.code === "MISSING_PRICE",
-    checkoutMissingPriceRes.body
+    "FF&E não é faturado: POST /projects/:id/ffe-checkout não existe mais → 404",
+    checkoutRemovidoRes.status === 404,
+    checkoutRemovidoRes.body
   );
-
-  const checkoutRes = await api(`/v1/projects/${projectId}/ffe-checkout`, {
-    method: "POST",
-    body: JSON.stringify({ specificationIds: [spec1Id] }),
-  });
+  const invoicesDepoisRes = await api(`/v1/invoices?projectId=${projectId}`);
   report(
-    "Checkout do carrinho FF&E → 201, gera Invoice (1 × 8200 × 1.10 = 9020)",
-    checkoutRes.status === 201 && Math.abs(Number(checkoutRes.body?.data?.amount) - 9020) < 0.01,
-    checkoutRes.body
-  );
-  const ffeInvoiceId = checkoutRes.body?.data?.id;
-
-  const specsAfterCheckoutRes = await api(`/v1/areas/${areaId}/specifications`);
-  const spec1AfterCheckout = specsAfterCheckoutRes.body?.data?.find((s: any) => s.id === spec1Id);
-  report(
-    // Achado A49 da auditoria de 30 ago 2026: checkout marcava
-    // clientApproved -- passou a marcar invoicedAt, que é o sinal certo
-    // de "já virou fatura" (clientApproved volta a significar só "o
-    // cliente aprovou pelo link público", ver spec1 mais abaixo).
-    "Fluxo automático: checkout marca a especificação como invoicedAt (achado A49)",
-    !!spec1AfterCheckout?.invoicedAt,
-    spec1AfterCheckout
-  );
-
-  // Achado A6 da auditoria de 30 ago 2026: repetir o checkout da MESMA
-  // especificação (já faturada) faturava o mesmo mobiliário duas vezes --
-  // nada além da UI impedia. Agora o updateMany condicional dentro da
-  // transação barra com 422, e nenhum Invoice novo é criado.
-  const invoicesAntesDoRecheckoutRes = await api(`/v1/invoices?projectId=${projectId}`);
-  const totalInvoicesAntesDoRecheckout = invoicesAntesDoRecheckoutRes.body?.data?.length;
-  const recheckoutRes = await api(`/v1/projects/${projectId}/ffe-checkout`, {
-    method: "POST",
-    body: JSON.stringify({ specificationIds: [spec1Id] }),
-  });
-  report(
-    "Checkout de novo da MESMA especificação já aprovada → 422 SPECS_ALREADY_APPROVED, não fatura de novo (achado A6)",
-    recheckoutRes.status === 422 && recheckoutRes.body?.error?.code === "SPECS_ALREADY_APPROVED",
-    recheckoutRes.body
-  );
-  const invoicesDepoisDoRecheckoutRes = await api(`/v1/invoices?projectId=${projectId}`);
-  report(
-    "...e o número de faturas do projeto não mudou (nenhuma fatura duplicada foi criada)",
-    invoicesDepoisDoRecheckoutRes.body?.data?.length === totalInvoicesAntesDoRecheckout,
-    invoicesDepoisDoRecheckoutRes.body
-  );
-
-  const ffeInvoiceListRes = await api(`/v1/invoices?projectId=${projectId}`);
-  report(
-    "A fatura de FF&E aparece em GET /invoices sem phaseId (não é um estágio do PEP)",
-    ffeInvoiceListRes.body?.data?.some((inv: any) => inv.id === ffeInvoiceId && inv.phaseId === null),
-    ffeInvoiceListRes.body
+    "...e nenhuma fatura foi criada para o projeto",
+    invoicesDepoisRes.body?.data?.length === invoicesAntesRes.body?.data?.length,
+    invoicesDepoisRes.body
   );
 
   // Correção "moodboard vira quadro tldraw" -- canvas livre próprio

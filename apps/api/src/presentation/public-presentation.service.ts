@@ -7,8 +7,8 @@ import { setAuditActor } from '../audit/audit-context';
 import { GoogleDriveService } from '../office/google-drive.service';
 import { MoodboardsService, type MoodboardCommentInput, type MoodboardSnapshotInput } from '../ffe/moodboards.service';
 
-// Só clientApproved/clientComment — nunca productId/quantity/unitPrice/
-// markupPercent. O cliente aprova e comenta; preço e quantidade
+// Só clientApproved/clientComment — nunca productId/quantity/unitPrice.
+// O cliente aprova e comenta; preço e quantidade
 // continuam decisão da equipe, mesmo schema de risco que já vale para
 // AuthGuard: o que não está aqui, a API não aceita, não é "esquecemos de
 // bloquear na UI".
@@ -19,15 +19,15 @@ export const publicSpecUpdateSchema = z.object({
 
 export type PublicSpecUpdateInput = z.infer<typeof publicSpecUpdateSchema>;
 
-// Mesma fórmula usada em bi.service.ts (lineTotal) e
-// specifications.service.ts (checkout que gera a fatura de verdade) --
-// preço unitário já com o markup do estúdio aplicado. O cliente nunca
-// recebe unitPrice cru nem markupPercent (achados C-03/C-04): a rota
-// pública devolve só este número computado.
-function unitSalePrice(unitPrice: unknown, markupPercent: unknown): string | null {
+// O estúdio não cobra comissão nem markup sobre FF&E (decisão de 29 nov
+// 2026): unitPrice é o preço de referência na loja, e é ele que o cliente
+// vê. Os achados C-03/A53 (esconder custo, markup, sourceUrl e fornecedor)
+// existiam pra proteger o markup; expor loja/link ao cliente como lista
+// de compras é decisão de produto separada (Selections v2), não desta
+// remoção -- por isso o select abaixo continua igual.
+function formatUnitPrice(unitPrice: unknown): string | null {
   if (unitPrice === null || unitPrice === undefined) return null;
-  const sale = Number(unitPrice) * (1 + Number(markupPercent ?? 0));
-  return sale.toFixed(2);
+  return Number(unitPrice).toFixed(2);
 }
 
 // Sem accountId em lugar nenhum aqui de propósito — quem chama este
@@ -79,7 +79,6 @@ export class PublicPresentationService {
                 id: true,
                 quantity: true,
                 unitPrice: true,
-                markupPercent: true,
                 clientApproved: true,
                 clientComment: true,
                 // Achado A53 da auditoria de 30 ago 2026: o select do
@@ -125,7 +124,7 @@ export class PublicPresentationService {
         specifications: area.specifications.map((spec) => ({
           id: spec.id,
           quantity: spec.quantity,
-          unitPrice: unitSalePrice(spec.unitPrice, spec.markupPercent),
+          unitPrice: formatUnitPrice(spec.unitPrice),
           clientApproved: spec.clientApproved,
           clientComment: spec.clientComment,
           product: spec.product,
@@ -242,7 +241,6 @@ export class PublicPresentationService {
         id: true,
         quantity: true,
         unitPrice: true,
-        markupPercent: true,
         clientApproved: true,
         clientComment: true,
         // Achado A53 -- mesmo motivo do select em getPresentation acima.
@@ -266,7 +264,7 @@ export class PublicPresentationService {
     return {
       id: updated.id,
       quantity: updated.quantity,
-      unitPrice: unitSalePrice(updated.unitPrice, updated.markupPercent),
+      unitPrice: formatUnitPrice(updated.unitPrice),
       clientApproved: updated.clientApproved,
       clientComment: updated.clientComment,
       product: updated.product,
