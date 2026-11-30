@@ -59,3 +59,38 @@ export async function uploadObject(
   }
   return publicUrlFor(path);
 }
+
+// Caminho dentro do bucket a partir da URL pública -- só para URLs do
+// NOSSO bucket. Qualquer outra (hotlink de loja, outro projeto) devolve
+// null: nunca vira pedido de exclusão.
+export function pathFromPublicUrl(publicUrl: string | null): string | null {
+  const c = config();
+  if (!c || !publicUrl) return null;
+  const prefix = `${c.url}/storage/v1/object/public/${c.bucket}/`;
+  if (!publicUrl.startsWith(prefix)) return null;
+  const path = publicUrl.slice(prefix.length);
+  return path && !path.includes('..') ? path : null;
+}
+
+// Remove objetos do bucket. Usado pra não deixar cópia órfã quando o
+// produto é apagado ou a imagem é trocada.
+export async function deleteObjects(paths: string[]): Promise<void> {
+  const c = config();
+  if (!c || paths.length === 0) return;
+  const res = await fetch(`${c.url}/storage/v1/object/${c.bucket}`, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${c.key}`,
+      apikey: c.key,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ prefixes: paths }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(
+      `Storage respondeu HTTP ${res.status} ao apagar: ${body.slice(0, 200)}`,
+    );
+  }
+}

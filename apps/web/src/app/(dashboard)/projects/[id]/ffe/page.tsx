@@ -115,7 +115,12 @@ export default async function ProjectFfePage({ params }: { params: Promise<{ id:
         </Link>
         <div className="mt-1 flex items-center justify-between">
           <h1 className="text-2xl font-semibold text-zinc-900 dark:text-zinc-50">FF&E</h1>
-          <ExportFfeCsv areas={areas} specsByArea={specsByArea} projectName={project.name} />
+          <div className="flex items-center gap-3">
+            <Link href={`/projects/${id}/ffe/lista`} className="text-xs text-zinc-500 hover:underline dark:text-zinc-400">
+              Lista de compras (PDF)
+            </Link>
+            <ExportFfeCsv areas={areas} specsByArea={specsByArea} projectName={project.name} />
+          </div>
         </div>
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
           Especificação por ambiente — lista de compras do cliente, sem comissão do estúdio.

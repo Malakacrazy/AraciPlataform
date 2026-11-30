@@ -192,8 +192,11 @@ export class ProductsService {
   }
 
   async deleteProduct(accountId: string, id: string) {
-    await this.getProduct(accountId, id);
+    const product = await this.getProduct(accountId, id);
     await this.prisma.db.product.delete({ where: { id } });
+    // Depois do delete no banco: se o delete falhar (produto ainda
+    // especificado em algum ambiente), a imagem continua em uso.
+    await this.imageMirror.removeStoredImage(product.imageStoredUrl);
   }
 
   async addImage(accountId: string, productId: string, url: string) {

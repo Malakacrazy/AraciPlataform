@@ -3,7 +3,12 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { runWithCronLock } from '../common/cron-lock';
-import { isStorageConfigured, uploadObject } from '../storage/object-storage';
+import {
+  deleteObjects,
+  isStorageConfigured,
+  pathFromPublicUrl,
+  uploadObject,
+} from '../storage/object-storage';
 import { fetchImageSafely } from './image-fetch';
 
 // Falha (loja fora, imagem removida, não é imagem) não é tentada de novo
@@ -33,6 +38,7 @@ export class ProductImageMirrorService {
         id: true,
         accountId: true,
         imageUrl: true,
+        imageStoredUrl: true,
         imageStoredFrom: true,
       },
     });
@@ -54,7 +60,7 @@ export class ProductImageMirrorService {
       );
       // updateMany condicional: se o imageUrl mudou enquanto baixávamos,
       // esta cópia é de uma origem velha e não deve ser gravada.
-      await this.prisma.db.product.updateMany({
+      const saved = await this.prisma.db.product.updateMany({
         where: { id: product.id, imageUrl: source },
         data: {
           imageStoredUrl: storedUrl,
@@ -63,6 +69,11 @@ export class ProductImageMirrorService {
           imageMirrorTriedAt: new Date(),
         },
       });
+      // A imagem foi trocada: a cópia anterior não é mais referenciada
+      // por nada. Só apaga depois que a nova está gravada no produto.
+      if (saved.count === 1 && product.imageStoredUrl !== storedUrl) {
+        await this.removeStoredImage(product.imageStoredUrl);
+      }
     } catch (err) {
       const message = (err as Error).message.slice(0, 300);
       this.logger.warn(
@@ -72,6 +83,22 @@ export class ProductImageMirrorService {
         where: { id: product.id, imageUrl: source },
         data: { imageMirrorError: message, imageMirrorTriedAt: new Date() },
       });
+    }
+  }
+
+  // Apaga do bucket uma cópia que deixou de ser usada (produto apagado ou
+  // imagem trocada). Nunca lança: o produto já foi apagado/atualizado no
+  // banco, e um arquivo órfão é muito menos grave que falhar a operação.
+  // URL que não é do nosso bucket (hotlink da loja) é ignorada.
+  async removeStoredImage(storedUrl: string | null): Promise<void> {
+    const path = pathFromPublicUrl(storedUrl);
+    if (!path) return;
+    try {
+      await deleteObjects([path]);
+    } catch (err) {
+      this.logger.warn(
+        `Cópia órfã não apagada (${path}): ${(err as Error).message}`,
+      );
     }
   }
 
